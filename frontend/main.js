@@ -8,10 +8,11 @@ const state = {
   style: localStorage.getItem('style') || 'candles',
 };
 const viewer = createViewer($('chart'), $('legend'));
+// Todas las horas en UTC, igual que el gráfico.
 const clock = new Intl.DateTimeFormat('es-AR', {
-  timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+  timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 });
-// Las velas de 1D y 1W vienen a medianoche UTC: se muestran como fecha sola, en UTC.
+// Las velas de 1D y 1W vienen a medianoche UTC: se muestran como fecha sola.
 const day = new Intl.DateTimeFormat('es-AR', { timeZone: 'UTC', day: '2-digit', month: '2-digit' });
 const INTRADAY = new Set(['4h', '1h', '15m', '5m']);
 // Con el mercado abierto se vuelve a pedir solo; el backend decide si va a Yahoo.
@@ -55,6 +56,7 @@ async function load({ refresh = false } = {}) {
       data.last_fetch ? `Yahoo ${clock.format(data.last_fetch * 1000)}` : null,
       data.source === 'cache' ? 'desde la base' : 'recién bajadas',
       data.market_open ? 'mercado abierto' : 'mercado cerrado',
+      'hora UTC',
     ].filter(Boolean);
     const warning = data.warning ? ` · <span class="warning">Yahoo falló, se muestra lo guardado: ${data.warning}</span>` : '';
     setStatus(parts.join(' · ') + warning);

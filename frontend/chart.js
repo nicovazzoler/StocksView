@@ -13,9 +13,6 @@ const UP = '#22ab94';
 const DOWN = '#f23645';
 const MA20 = '#2962ff';
 const MA50 = '#ff9800';
-// Argentina es UTC-3 todo el año. Lightweight Charts no maneja zonas horarias:
-// dibuja los tiempos como si fueran UTC, así que se corren antes de pasárselos.
-const ART_OFFSET = -3 * 3600;
 const INTRADAY = new Set(['4h', '1h', '15m', '5m']);
 
 const price = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -98,12 +95,12 @@ export function createViewer(container, legend) {
 
   let ma20Data = [];
   let ma50Data = [];
-  let shifted = [];
+  let ohlc = [];
 
   chart.subscribeCrosshairMove((param) => {
-    if (!param.time) { renderLegend(shifted.at(-1), shifted.length - 1); return; }
-    const i = shifted.findIndex((c) => c.time === param.time);
-    renderLegend(shifted[i], i);
+    if (!param.time) { renderLegend(ohlc.at(-1), ohlc.length - 1); return; }
+    const i = ohlc.findIndex((c) => c.time === param.time);
+    renderLegend(ohlc[i], i);
   });
 
   return {
@@ -112,25 +109,25 @@ export function createViewer(container, legend) {
       symbol = newSymbol;
       tf = newTf;
       candles = data;
-      const offset = INTRADAY.has(tf) ? ART_OFFSET : 0;
-      shifted = data.map((c) => ({ time: c.time + offset, open: c.open, high: c.high, low: c.low, close: c.close }));
-      series.candles.setData(shifted);
-      series.bars.setData(shifted);
-      ma20Data = sma(shifted, 20);
-      ma50Data = sma(shifted, 50);
+      // Los tiempos van tal cual: Lightweight Charts los dibuja en UTC.
+      ohlc = data.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
+      series.candles.setData(ohlc);
+      series.bars.setData(ohlc);
+      ma20Data = sma(ohlc, 20);
+      ma50Data = sma(ohlc, 50);
       ma20.setData(ma20Data);
       ma50.setData(ma50Data);
-      vol.setData(shifted.map((c, i) => ({
+      vol.setData(ohlc.map((c, i) => ({
         time: c.time,
         value: data[i].volume,
         color: c.close >= c.open ? 'rgba(34, 171, 148, 0.3)' : 'rgba(242, 54, 69, 0.3)',
       })));
       // Al cambiar de acción o temporalidad, las últimas velas que entran cómodas (~8 px cada una).
-      if (!sameView && shifted.length) {
+      if (!sameView && ohlc.length) {
         const visible = Math.max(40, Math.min(150, Math.round(container.clientWidth / 8)));
-        chart.timeScale().setVisibleLogicalRange({ from: shifted.length - visible, to: shifted.length + 5 });
+        chart.timeScale().setVisibleLogicalRange({ from: ohlc.length - visible, to: ohlc.length + 5 });
       }
-      renderLegend(shifted.at(-1), shifted.length - 1);
+      renderLegend(ohlc.at(-1), ohlc.length - 1);
     },
 
     setStyle(newStyle) {
