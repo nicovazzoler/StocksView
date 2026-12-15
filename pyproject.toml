@@ -1,0 +1,37 @@
+[project]
+name = "stocksview"
+version = "0.1.0"
+description = "Visor de velas que cuenta ondas de Elliott para el plan de trading intradía"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.168",
+    "pydantic-settings>=2.16",
+    "uvicorn[standard]>=0.57",
+    "yfinance>=1.8",
+]
+
+[dependency-groups]
+dev = [
+    "httpx2>=2.18.1",
+    "pytest>=9.2",
+    "ruff>=0.17",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Se instala como paquete "app" (editable) para importarlo igual desde
+# uvicorn, los tests y el job diario, sin tocar PYTHONPATH.
+[tool.hatch.build.targets.wheel]
+packages = ["backend/app"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["backend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

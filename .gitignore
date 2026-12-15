@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# Base local de velas
+/data/
+*.db
+*.db-wal
+*.db-shm
+.env

@@ -1,0 +1,59 @@
+"""Tipos que viajan entre datos, motor y API."""
+
+from dataclasses import dataclass
+from enum import StrEnum
+
+from pydantic import BaseModel
+
+
+class Timeframe(StrEnum):
+    W1 = "1W"
+    D1 = "1D"
+    H4 = "4h"
+    H1 = "1h"
+    M15 = "15m"
+    M5 = "5m"
+
+    @property
+    def spec(self) -> "TimeframeSpec":
+        return TIMEFRAME_SPECS[self]
+
+    @property
+    def is_intraday(self) -> bool:
+        return self.spec.seconds < 86_400
+
+
+@dataclass(frozen=True)
+class TimeframeSpec:
+    seconds: int
+    # Intervalo de Yahoo; None = no existe y se arma con resample.
+    yahoo_interval: str | None
+    # Hasta cuántos días atrás da Yahoo; None = todo el historial.
+    max_lookback_days: int | None
+    # Cada cuánto se vuelve a pedir a Yahoo con el mercado abierto.
+    refresh_seconds: int
+
+
+TIMEFRAME_SPECS = {
+    Timeframe.W1: TimeframeSpec(7 * 86_400, "1wk", None, 300),
+    Timeframe.D1: TimeframeSpec(86_400, "1d", None, 300),
+    Timeframe.H4: TimeframeSpec(4 * 3_600, None, 729, 300),
+    Timeframe.H1: TimeframeSpec(3_600, "1h", 729, 300),
+    Timeframe.M15: TimeframeSpec(15 * 60, "15m", 59, 60),
+    Timeframe.M5: TimeframeSpec(5 * 60, "5m", 59, 60),
+}
+
+
+class Candle(BaseModel):
+    """Una vela. time = inicio de la vela en segundos UTC.
+
+    En 1D y 1W el tiempo es la medianoche UTC del día de rueda, sin hora:
+    así el gráfico no la corre de día al pasarla a hora de Argentina.
+    """
+
+    time: int
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float

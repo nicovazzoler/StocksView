@@ -1,0 +1,130 @@
+// Pantalla del visor: elige acción, temporalidad y estilo, y pide las velas a la API.
+import { createViewer } from './chart.js';
+
+const $ = (id) => document.getElementById(id);
+const state = {
+  symbol: localStorage.getItem('symbol') || 'AAPL',
+  tf: localStorage.getItem('tf') || '1D',
+  style: localStorage.getItem('style') || 'candles',
+};
+const viewer = createViewer($('chart'), $('legend'));
+// Todas las horas en UTC, igual que el gráfico.
+const clock = new Intl.DateTimeFormat('es-AR', {
+  timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+});
+// Las velas de 1D y 1W vienen a medianoche UTC: se muestran como fecha sola.
+const day = new Intl.DateTimeFormat('es-AR', { timeZone: 'UTC', day: '2-digit', month: '2-digit' });
+const INTRADAY = new Set(['4h', '1h', '15m', '5m']);
+// Con el mercado abierto se vuelve a pedir solo; el backend decide si va a Yahoo.
+const AUTO_REFRESH_MS = 60_000;
+let autoTimer = null;
+let requestId = 0;
+
+async function api(path, options) {
+  const res = await fetch(`/api${path}`, options);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || `Error ${res.status}`);
+  return body;
+}
+
+function setStatus(html) {
+  $('status').innerHTML = html;
+}
+
+function markActive(groupId, attr, value) {
+  for (const b of $(groupId).querySelectorAll('button')) b.classList.toggle('active', b.dataset[attr] === value);
+}
+
+function renderSymbols(symbols) {
+  if (!symbols.includes(state.symbol)) symbols = [...symbols, state.symbol].sort();
+  $('symbol').innerHTML = symbols.map((s) => `<option${s === state.symbol ? ' selected' : ''}>${s}</option>`).join('');
+}
+
+async function load({ refresh = false } = {}) {
+  const id = ++requestId;
+  const { symbol, tf } = state;
+  setStatus(`Cargando ${symbol} ${tf}…`);
+  try {
+    const params = new URLSearchParams({ symbol, tf, refresh });
+    const data = await api(`/candles?${params}`);
+    if (id !== requestId) return; // llegó tarde: el usuario ya cambió de gráfico
+    viewer.setData(data.candles, symbol, tf);
+    const last = data.candles.at(-1);
+    const parts = [
+      `${data.candles.length} velas`,
+      last ? `última ${(INTRADAY.has(tf) ? clock : day).format(last.time * 1000)}` : 'sin velas',
+      data.last_fetch ? `Yahoo ${clock.format(data.last_fetch * 1000)}` : null,
+      data.source === 'cache' ? 'desde la base' : 'recién bajadas',
+      data.market_open ? 'mercado abierto' : 'mercado cerrado',
+      'hora UTC',
+    ].filter(Boolean);
+    const warning = data.warning ? ` · <span class="warning">Yahoo falló, se muestra lo guardado: ${data.warning}</span>` : '';
+    setStatus(parts.join(' · ') + warning);
+    scheduleAuto(data.market_open);
+  } catch (err) {
+    if (id === requestId) setStatus(`<span class="warning">${err.message}</span>`);
+  }
+}
+
+function scheduleAuto(marketOpen) {
+  clearTimeout(autoTimer);
+  if (marketOpen) autoTimer = setTimeout(() => !document.hidden && load(), AUTO_REFRESH_MS);
+}
+
+function select(key, value) {
+  state[key] = value;
+  localStorage.setItem(key, value);
+}
+
+$('symbol').addEventListener('change', (e) => { select('symbol', e.target.value); load(); });
+
+$('timeframes').addEventListener('click', (e) => {
+  const tf = e.target.dataset.tf;
+  if (!tf) return;
+  select('tf', tf);
+  markActive('timeframes', 'tf', tf);
+  load();
+});
+
+$('styles').addEventListener('click', (e) => {
+  const style = e.target.dataset.style;
+  if (!style) return;
+  select('style', style);
+  markActive('styles', 'style', style);
+  viewer.setStyle(style);
+});
+
+$('refresh').addEventListener('click', () => load({ refresh: true }));
+
+$('add-symbol').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const symbol = $('new-symbol').value.trim().toUpperCase();
+  if (!symbol) return;
+  try {
+    const symbols = await api('/symbols', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol }),
+    });
+    $('new-symbol').value = '';
+    select('symbol', symbol);
+    renderSymbols(symbols);
+    load();
+  } catch (err) {
+    setStatus(`<span class="warning">${err.message}</span>`);
+  }
+});
+
+$('remove-symbol').addEventListener('click', async () => {
+  const symbols = await api(`/symbols/${encodeURIComponent(state.symbol)}`, { method: 'DELETE' });
+  if (!symbols.length) return;
+  select('symbol', symbols[0]);
+  renderSymbols(symbols);
+  load();
+});
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+
+markActive('timeframes', 'tf', state.tf);
+markActive('styles', 'style', state.style);
+viewer.setStyle(state.style);
+renderSymbols(await api('/symbols'));
+load();

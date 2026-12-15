@@ -1,0 +1,139 @@
+// Gráfico de velas o bastones con volumen y medias de 20 y 50, sobre Lightweight Charts.
+import {
+  BarSeries,
+  CandlestickSeries,
+  CrosshairMode,
+  HistogramSeries,
+  LineSeries,
+  LineStyle,
+  createChart,
+} from './vendor/lightweight-charts.standalone.production.mjs';
+
+const UP = '#22ab94';
+const DOWN = '#f23645';
+const MA20 = '#2962ff';
+const MA50 = '#ff9800';
+const INTRADAY = new Set(['4h', '1h', '15m', '5m']);
+
+const price = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const volume = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 });
+const dayFmt = new Intl.DateTimeFormat('es-AR', { timeZone: 'UTC', weekday: 'short', day: '2-digit', month: 'short', year: '2-digit' });
+const timeFmt = new Intl.DateTimeFormat('es-AR', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hour12: false });
+
+function sma(candles, length) {
+  const out = [];
+  let sum = 0;
+  for (let i = 0; i < candles.length; i++) {
+    sum += candles[i].close;
+    if (i >= length) sum -= candles[i - length].close;
+    if (i >= length - 1) out.push({ time: candles[i].time, value: sum / length });
+  }
+  return out;
+}
+
+export function createViewer(container, legend) {
+  let tf = '1D';
+  let symbol = '';
+  let candles = [];
+  let style = 'candles';
+
+  const chart = createChart(container, {
+    autoSize: true,
+    layout: {
+      background: { color: '#ffffff' },
+      textColor: '#131722',
+      fontSize: 12,
+      panes: { separatorColor: '#e0e3eb', enableResize: true },
+      attributionLogo: true,
+    },
+    grid: {
+      vertLines: { visible: false },
+      horzLines: { color: '#d6d9e0' },
+    },
+    crosshair: {
+      mode: CrosshairMode.Normal,
+      vertLine: { style: LineStyle.Dashed, color: '#9598a1', labelBackgroundColor: '#131722' },
+      horzLine: { style: LineStyle.Dashed, color: '#9598a1', labelBackgroundColor: '#131722' },
+    },
+    rightPriceScale: { borderVisible: false },
+    timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 5 },
+    localization: {
+      locale: 'es-AR',
+      timeFormatter: (t) => (INTRADAY.has(tf) ? `${dayFmt.format(t * 1000)} ${timeFmt.format(t * 1000)}` : dayFmt.format(t * 1000)),
+    },
+  });
+
+  // Formato por serie y no global: si no, la escala del volumen sale con decimales de precio.
+  const priceFormat = { type: 'custom', minMove: 0.01, formatter: (p) => price.format(p) };
+  const colors = { upColor: UP, downColor: DOWN, priceLineStyle: LineStyle.Dotted, priceFormat };
+  const series = {
+    candles: chart.addSeries(CandlestickSeries, {
+      ...colors, borderVisible: false, wickUpColor: UP, wickDownColor: DOWN,
+    }),
+    bars: chart.addSeries(BarSeries, { ...colors, thinBars: false, visible: false }),
+  };
+  const lineOpts = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat };
+  const ma20 = chart.addSeries(LineSeries, { ...lineOpts, color: MA20 });
+  const ma50 = chart.addSeries(LineSeries, { ...lineOpts, color: MA50 });
+  const vol = chart.addSeries(HistogramSeries, {
+    priceFormat: { type: 'custom', minMove: 1, formatter: (v) => volume.format(v) },
+    priceLineVisible: false, lastValueVisible: false,
+  }, 1);
+  chart.panes()[1].setStretchFactor(0.22);
+
+  function renderLegend(bar, i) {
+    if (!bar) { legend.innerHTML = ''; return; }
+    const dir = bar.close >= bar.open ? 'up' : 'down';
+    const cell = (label, v) => `<span class="pair"><span class="label">${label}</span><span class="value ${dir}">${price.format(v)}</span></span>`;
+    const maAt = (data) => data.find((d) => d.time === bar.time)?.value;
+    const m20 = maAt(ma20Data);
+    const m50 = maAt(ma50Data);
+    legend.innerHTML = `
+      <div><span class="title">${symbol} · ${tf}</span>${cell('A', bar.open)}${cell('Máx', bar.high)}${cell('Mín', bar.low)}${cell('C', bar.close)}<span class="pair"><span class="label">Vol</span><span class="value">${volume.format(candles[i]?.volume ?? 0)}</span></span></div>
+      <div><span class="ma20">Media 20${m20 ? ` ${price.format(m20)}` : ''}</span><span class="ma50">Media 50${m50 ? ` ${price.format(m50)}` : ''}</span></div>`;
+  }
+
+  let ma20Data = [];
+  let ma50Data = [];
+  let ohlc = [];
+
+  chart.subscribeCrosshairMove((param) => {
+    if (!param.time) { renderLegend(ohlc.at(-1), ohlc.length - 1); return; }
+    const i = ohlc.findIndex((c) => c.time === param.time);
+    renderLegend(ohlc[i], i);
+  });
+
+  return {
+    setData(data, newSymbol, newTf) {
+      const sameView = newSymbol === symbol && newTf === tf;
+      symbol = newSymbol;
+      tf = newTf;
+      candles = data;
+      // Los tiempos van tal cual: Lightweight Charts los dibuja en UTC.
+      ohlc = data.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
+      series.candles.setData(ohlc);
+      series.bars.setData(ohlc);
+      ma20Data = sma(ohlc, 20);
+      ma50Data = sma(ohlc, 50);
+      ma20.setData(ma20Data);
+      ma50.setData(ma50Data);
+      vol.setData(ohlc.map((c, i) => ({
+        time: c.time,
+        value: data[i].volume,
+        color: c.close >= c.open ? 'rgba(34, 171, 148, 0.3)' : 'rgba(242, 54, 69, 0.3)',
+      })));
+      // Al cambiar de acción o temporalidad, las últimas velas que entran cómodas (~8 px cada una).
+      if (!sameView && ohlc.length) {
+        const visible = Math.max(40, Math.min(150, Math.round(container.clientWidth / 8)));
+        chart.timeScale().setVisibleLogicalRange({ from: ohlc.length - visible, to: ohlc.length + 5 });
+      }
+      renderLegend(ohlc.at(-1), ohlc.length - 1);
+    },
+
+    setStyle(newStyle) {
+      style = newStyle;
+      series.candles.applyOptions({ visible: style === 'candles' });
+      series.bars.applyOptions({ visible: style === 'bars' });
+    },
+  };
+}
