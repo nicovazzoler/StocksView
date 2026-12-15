@@ -12,6 +12,8 @@ class Settings(BaseSettings):
 
     db_path: Path = ROOT / "data" / "stocksview.db"
     frontend_dir: Path = ROOT / "frontend"
+    # Se cargan solo si la lista está vacía (primer arranque).
+    default_symbols: list[str] = ["AAPL", "NU", "EWZ"]
 
 
 settings = Settings()

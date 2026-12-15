@@ -4,7 +4,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 # Base local de velas
-data/
+/data/
 *.db
 *.db-wal
 *.db-shm

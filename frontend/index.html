@@ -4,8 +4,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StocksView</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>StocksView</h1>
+  <header class="toolbar">
+    <div class="group">
+      <select id="symbol" aria-label="Acción"></select>
+      <form id="add-symbol" class="add">
+        <input id="new-symbol" placeholder="Agregar (ej. MSFT)" autocomplete="off" spellcheck="false">
+        <button type="submit" title="Agregar a la lista">+</button>
+      </form>
+      <button id="remove-symbol" class="ghost" title="Quitar de la lista">Quitar</button>
+      <button id="refresh" class="ghost" title="Pedir a Yahoo ahora">↻<span class="label"> Actualizar</span></button>
+    </div>
+    <div class="group segmented" id="timeframes" role="group" aria-label="Temporalidad">
+      <button data-tf="1W">1W</button>
+      <button data-tf="1D">1D</button>
+      <button data-tf="4h">4h</button>
+      <button data-tf="1h">1h</button>
+      <button data-tf="15m">15m</button>
+      <button data-tf="5m">5m</button>
+    </div>
+    <div class="group segmented" id="styles" role="group" aria-label="Tipo de gráfico">
+      <button data-style="candles">Velas</button>
+      <button data-style="bars">Bastones</button>
+    </div>
+  </header>
+
+  <main class="chart-wrap">
+    <div id="chart"></div>
+    <div id="legend" class="legend"></div>
+  </main>
+
+  <footer id="status" class="status">Cargando…</footer>
+
+  <script type="module" src="main.js"></script>
 </body>
 </html>

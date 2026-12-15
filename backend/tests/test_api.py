@@ -1,0 +1,51 @@
+import pytest
+from conftest import candle, ts
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+
+@pytest.fixture
+def client(service):
+    return TestClient(create_app(service))
+
+
+def test_health(client):
+    assert client.get("/api/health").json() == {"status": "ok"}
+
+
+def test_sirve_el_frontend(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "StocksView" in response.text
+
+
+def test_velas(client, provider):
+    provider.candles = [candle(ts("2026-12-14 14:30"))]
+
+    body = client.get("/api/candles", params={"symbol": "aapl", "tf": "5m"}).json()
+
+    assert body["symbol"] == "AAPL"
+    assert body["source"] == "yahoo"
+    assert body["market_open"] is True
+    assert body["candles"][0]["close"] == 100
+
+
+def test_temporalidad_invalida(client):
+    assert client.get("/api/candles", params={"symbol": "AAPL", "tf": "2h"}).status_code == 422
+
+
+def test_simbolo_invalido(client):
+    assert client.get("/api/candles", params={"symbol": "AA PL", "tf": "1D"}).status_code == 422
+
+
+def test_yahoo_caido_sin_base_da_502(client, provider):
+    provider.error = "bloqueado"
+    response = client.get("/api/candles", params={"symbol": "AAPL", "tf": "1D"})
+    assert response.status_code == 502
+
+
+def test_alta_y_baja_de_simbolos(client):
+    assert client.post("/api/symbols", json={"symbol": "petr4.sa"}).status_code == 201
+    assert "PETR4.SA" in client.get("/api/symbols").json()
+    assert "PETR4.SA" not in client.delete("/api/symbols/PETR4.SA").json()

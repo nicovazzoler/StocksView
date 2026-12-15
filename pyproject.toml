@@ -7,6 +7,7 @@ dependencies = [
     "fastapi>=0.168",
     "pydantic-settings>=2.16",
     "uvicorn[standard]>=0.57",
+    "yfinance>=1.8",
 ]
 
 [dependency-groups]
@@ -16,12 +17,16 @@ dev = [
     "ruff>=0.17",
 ]
 
-[tool.uv]
-# Es una app, no una librería: no se empaqueta.
-package = false
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Se instala como paquete "app" (editable) para importarlo igual desde
+# uvicorn, los tests y el job diario, sin tocar PYTHONPATH.
+[tool.hatch.build.targets.wheel]
+packages = ["backend/app"]
 
 [tool.pytest.ini_options]
-pythonpath = ["backend"]
 testpaths = ["backend/tests"]
 
 [tool.ruff]
