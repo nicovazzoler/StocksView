@@ -1,18 +1,14 @@
-import re
 import time
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from app.api.common import clean_symbol, get_service
 from app.data.markets import market_for
 from app.data.provider import ProviderError
-from app.data.service import CandleService
 from app.models import Candle, Timeframe
 
 router = APIRouter()
-
-# Letras, números y los signos que usa Yahoo: BRK-B, PETR4.SA, ^GSPC, EURUSD=X.
-SYMBOL_RE = re.compile(r"^[A-Z0-9.\-^=]{1,15}$")
 
 
 class CandlesResponse(BaseModel):
@@ -29,17 +25,6 @@ class SymbolIn(BaseModel):
     symbol: str
 
 
-def _service(request: Request) -> CandleService:
-    return request.app.state.service
-
-
-def _clean(symbol: str) -> str:
-    symbol = symbol.strip().upper()
-    if not SYMBOL_RE.match(symbol):
-        raise HTTPException(422, f"Símbolo inválido: {symbol!r}")
-    return symbol
-
-
 @router.get("/candles")
 def get_candles(
     request: Request,
@@ -50,8 +35,8 @@ def get_candles(
     limit: int = Query(5000, ge=1, le=20000, description="Las últimas N velas"),
     refresh: bool = Query(False, description="Pedir a Yahoo aunque la base esté al día"),
 ) -> CandlesResponse:
-    symbol = _clean(symbol)
-    service = _service(request)
+    symbol = clean_symbol(symbol)
+    service = get_service(request)
     try:
         result = service.get(symbol, tf, start, end, limit, force=refresh)
     except ProviderError as exc:
@@ -69,18 +54,18 @@ def get_candles(
 
 @router.get("/symbols")
 def list_symbols(request: Request) -> list[str]:
-    return _service(request).cache.symbols()
+    return get_service(request).cache.symbols()
 
 
 @router.post("/symbols", status_code=201)
 def add_symbol(request: Request, body: SymbolIn) -> list[str]:
-    cache = _service(request).cache
-    cache.add_symbol(_clean(body.symbol), int(time.time()))
+    cache = get_service(request).cache
+    cache.add_symbol(clean_symbol(body.symbol), int(time.time()))
     return cache.symbols()
 
 
 @router.delete("/symbols/{symbol}")
 def remove_symbol(request: Request, symbol: str) -> list[str]:
-    cache = _service(request).cache
-    cache.remove_symbol(_clean(symbol))
+    cache = get_service(request).cache
+    cache.remove_symbol(clean_symbol(symbol))
     return cache.symbols()

@@ -31,6 +31,7 @@ uv run scripts/probar_yahoo.py
 |---|---|
 | `GET /api/health` | Responde `{"status": "ok"}` |
 | `GET /api/candles?symbol=AAPL&tf=1h` | Velas del caché; si están viejas, primero pide a Yahoo. `refresh=true` fuerza el pedido |
+| `GET /api/analysis?symbol=AAPL&tf=1D&atr_mult=2` | Pivotes del zigzag sobre las mismas velas. `atr_len` (14) y `atr_mult` (2) se pueden cambiar |
 | `GET /api/symbols` | Lista de símbolos |
 | `POST /api/symbols` | Agrega uno: `{"symbol": "MSFT"}` |
 | `DELETE /api/symbols/{symbol}` | Lo quita de la lista (las velas quedan en la base) |
@@ -38,6 +39,13 @@ uv run scripts/probar_yahoo.py
 Temporalidades: `1W`, `1D`, `4h`, `1h`, `15m`, `5m`. Las de 4h se arman con las de 1h,
 ancladas a la apertura de la rueda. Yahoo guarda 60 días de 5m y 15m y dos años de 1h:
 lo que ya bajamos queda en la base aunque Yahoo lo borre.
+
+## Zigzag
+
+Marca un pivote cuando el precio se da vuelta más de `atr_mult` veces el ATR (14 velas,
+suavizado de Wilder). Usa el máximo y el mínimo de cada vela. El último tramo se dibuja
+punteado porque su pivote todavía puede moverse. El motor está en `backend/app/engine/`
+y no depende de la API ni de los datos: recibe velas y devuelve pivotes.
 
 ## Job diario
 

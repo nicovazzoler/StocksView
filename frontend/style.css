@@ -96,7 +96,13 @@ button.ghost:hover { color: var(--text); }
 .legend .up { color: var(--up); }
 .legend .down { color: var(--down); }
 .legend .ma20 { color: #2962ff; margin-right: 10px; }
-.legend .ma50 { color: #ff9800; }
+.legend .ma50 { color: #ff9800; margin-right: 10px; }
+.legend .zz { color: #7e57c2; }
+
+.zigzag label { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+.zigzag input[type="checkbox"] { width: auto; height: auto; margin: 0; accent-color: #7e57c2; }
+.zigzag .mult { color: var(--muted); }
+.zigzag input[type="number"] { width: 62px; text-transform: none; color: var(--text); }
 
 .status {
   padding: 4px 12px;

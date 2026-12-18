@@ -49,3 +49,26 @@ def test_alta_y_baja_de_simbolos(client):
     assert client.post("/api/symbols", json={"symbol": "petr4.sa"}).status_code == 201
     assert "PETR4.SA" in client.get("/api/symbols").json()
     assert "PETR4.SA" not in client.delete("/api/symbols/PETR4.SA").json()
+
+
+def test_analisis_devuelve_los_pivotes(client, provider):
+    # Sube 20 días y baja 20: el zigzag tiene que marcar el máximo del medio.
+    prices = [100 + i for i in range(20)] + [119 - i for i in range(20)]
+    day = 86_400
+    provider.candles = [candle(ts("2026-10-01 00:00") + i * day, p) for i, p in enumerate(prices)]
+
+    body = client.get(
+        "/api/analysis", params={"symbol": "AAPL", "tf": "1D", "atr_len": 5, "atr_mult": 2}
+    ).json()
+
+    assert body["atr_mult"] == 2
+    top = max(body["pivots"], key=lambda p: p["price"])
+    assert top["kind"] == "high"
+    assert top["price"] == 120  # máximo de la vela de 119
+    assert top["confirmed"] is True
+    assert body["pivots"][-1]["confirmed"] is False
+
+
+def test_analisis_valida_el_multiplicador(client):
+    params = {"symbol": "AAPL", "tf": "1D", "atr_mult": 0}
+    assert client.get("/api/analysis", params=params).status_code == 422
