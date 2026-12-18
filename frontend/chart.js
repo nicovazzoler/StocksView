@@ -1,4 +1,4 @@
-// Gráfico de velas o bastones con volumen y medias de 20 y 50, sobre Lightweight Charts.
+// Gráfico de velas o bastones con volumen, medias de 20 y 50 y zigzag, sobre Lightweight Charts.
 import {
   BarSeries,
   CandlestickSeries,
@@ -8,6 +8,7 @@ import {
   LineStyle,
   createChart,
 } from './vendor/lightweight-charts.standalone.production.mjs';
+import { createZigzag } from './overlays.js';
 
 const UP = '#22ab94';
 const DOWN = '#f23645';
@@ -80,6 +81,8 @@ export function createViewer(container, legend) {
     priceLineVisible: false, lastValueVisible: false,
   }, 1);
   chart.panes()[1].setStretchFactor(0.22);
+  const zigzag = createZigzag(chart, priceFormat);
+  let zigzagLabel = '';
 
   function renderLegend(bar, i) {
     if (!bar) { legend.innerHTML = ''; return; }
@@ -90,7 +93,7 @@ export function createViewer(container, legend) {
     const m50 = maAt(ma50Data);
     legend.innerHTML = `
       <div><span class="title">${symbol} · ${tf}</span>${cell('A', bar.open)}${cell('Máx', bar.high)}${cell('Mín', bar.low)}${cell('C', bar.close)}<span class="pair"><span class="label">Vol</span><span class="value">${volume.format(candles[i]?.volume ?? 0)}</span></span></div>
-      <div><span class="ma20">Media 20${m20 ? ` ${price.format(m20)}` : ''}</span><span class="ma50">Media 50${m50 ? ` ${price.format(m50)}` : ''}</span></div>`;
+      <div><span class="ma20">Media 20${m20 ? ` ${price.format(m20)}` : ''}</span><span class="ma50">Media 50${m50 ? ` ${price.format(m50)}` : ''}</span>${zigzagLabel ? `<span class="zz">${zigzagLabel}</span>` : ''}</div>`;
   }
 
   let ma20Data = [];
@@ -109,6 +112,8 @@ export function createViewer(container, legend) {
       symbol = newSymbol;
       tf = newTf;
       candles = data;
+      // Otro gráfico: los pivotes del anterior no sirven hasta que llegue el análisis nuevo.
+      if (!sameView) zigzag.clear();
       // Los tiempos van tal cual: Lightweight Charts los dibuja en UTC.
       ohlc = data.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
       series.candles.setData(ohlc);
@@ -127,6 +132,18 @@ export function createViewer(container, legend) {
         const visible = Math.max(40, Math.min(150, Math.round(container.clientWidth / 8)));
         chart.timeScale().setVisibleLogicalRange({ from: ohlc.length - visible, to: ohlc.length + 5 });
       }
+      renderLegend(ohlc.at(-1), ohlc.length - 1);
+    },
+
+    setPivots(pivots, label) {
+      zigzag.setPivots(pivots);
+      zigzagLabel = label;
+      renderLegend(ohlc.at(-1), ohlc.length - 1);
+    },
+
+    setZigzagVisible(visible, label) {
+      zigzag.setVisible(visible);
+      zigzagLabel = visible ? label : '';
       renderLegend(ohlc.at(-1), ohlc.length - 1);
     },
 

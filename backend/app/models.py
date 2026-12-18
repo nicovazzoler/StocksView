@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -47,8 +48,7 @@ TIMEFRAME_SPECS = {
 class Candle(BaseModel):
     """Una vela. time = inicio de la vela en segundos UTC.
 
-    En 1D y 1W el tiempo es la medianoche UTC del día de rueda, sin hora:
-    así el gráfico no la corre de día al pasarla a hora de Argentina.
+    En 1D y 1W el tiempo es la medianoche UTC del día de rueda, sin hora.
     """
 
     time: int
@@ -57,3 +57,14 @@ class Candle(BaseModel):
     low: float
     close: float
     volume: float
+
+
+class Pivot(BaseModel):
+    """Un punto del zigzag: el máximo o el mínimo de la vela `index`."""
+
+    time: int
+    price: float
+    kind: Literal["high", "low"]
+    index: int
+    # False en el último: puede moverse con la vela siguiente.
+    confirmed: bool

@@ -6,6 +6,8 @@ const state = {
   symbol: localStorage.getItem('symbol') || 'AAPL',
   tf: localStorage.getItem('tf') || '1D',
   style: localStorage.getItem('style') || 'candles',
+  zigzag: localStorage.getItem('zigzag') !== 'off',
+  atrMult: Number(localStorage.getItem('atrMult')) || 2,
 };
 const viewer = createViewer($('chart'), $('legend'));
 // Todas las horas en UTC, igual que el gráfico.
@@ -19,6 +21,8 @@ const INTRADAY = new Set(['4h', '1h', '15m', '5m']);
 const AUTO_REFRESH_MS = 60_000;
 let autoTimer = null;
 let requestId = 0;
+let analysisId = 0;
+let multTimer = null;
 
 async function api(path, options) {
   const res = await fetch(`/api${path}`, options);
@@ -61,8 +65,26 @@ async function load({ refresh = false } = {}) {
     const warning = data.warning ? ` · <span class="warning">Yahoo falló, se muestra lo guardado: ${data.warning}</span>` : '';
     setStatus(parts.join(' · ') + warning);
     scheduleAuto(data.market_open);
+    loadAnalysis();
   } catch (err) {
     if (id === requestId) setStatus(`<span class="warning">${err.message}</span>`);
+  }
+}
+
+const zigzagLabel = () => `Zigzag ${state.atrMult}×ATR`;
+
+// Pide los pivotes al motor para el gráfico que está en pantalla.
+async function loadAnalysis() {
+  if (!state.zigzag) return;
+  const id = ++analysisId;
+  const { symbol, tf, atrMult } = state;
+  try {
+    const params = new URLSearchParams({ symbol, tf, atr_mult: atrMult });
+    const data = await api(`/analysis?${params}`);
+    if (id !== analysisId || symbol !== state.symbol || tf !== state.tf) return;
+    viewer.setPivots(data.pivots, zigzagLabel());
+  } catch (err) {
+    if (id === analysisId) setStatus(`<span class="warning">Zigzag: ${err.message}</span>`);
   }
 }
 
@@ -96,6 +118,23 @@ $('styles').addEventListener('click', (e) => {
 
 $('refresh').addEventListener('click', () => load({ refresh: true }));
 
+$('zz-on').addEventListener('change', (e) => {
+  state.zigzag = e.target.checked;
+  localStorage.setItem('zigzag', state.zigzag ? 'on' : 'off');
+  viewer.setZigzagVisible(state.zigzag, zigzagLabel());
+  loadAnalysis();
+});
+
+// Espera a que se deje de tocar el número para no pedir un análisis por cada flechita.
+$('zz-mult').addEventListener('input', (e) => {
+  const mult = Number(e.target.value);
+  if (!(mult > 0)) return;
+  state.atrMult = mult;
+  localStorage.setItem('atrMult', mult);
+  clearTimeout(multTimer);
+  multTimer = setTimeout(loadAnalysis, 250);
+});
+
 $('add-symbol').addEventListener('submit', async (e) => {
   e.preventDefault();
   const symbol = $('new-symbol').value.trim().toUpperCase();
@@ -126,5 +165,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) load
 markActive('timeframes', 'tf', state.tf);
 markActive('styles', 'style', state.style);
 viewer.setStyle(state.style);
+$('zz-on').checked = state.zigzag;
+$('zz-mult').value = state.atrMult;
+viewer.setZigzagVisible(state.zigzag, zigzagLabel());
 renderSymbols(await api('/symbols'));
 load();
