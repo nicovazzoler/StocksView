@@ -1,4 +1,4 @@
-// Gráfico de velas o bastones con volumen, medias de 20 y 50 y zigzag, sobre Lightweight Charts.
+// Gráfico de velas o bastones con volumen, medias de 20 y 50, zigzag y conteo, sobre Lightweight Charts.
 import {
   BarSeries,
   CandlestickSeries,
@@ -8,7 +8,7 @@ import {
   LineStyle,
   createChart,
 } from './vendor/lightweight-charts.standalone.production.mjs';
-import { createZigzag } from './overlays.js';
+import { createCount, createZigzag } from './overlays.js';
 
 const UP = '#22ab94';
 const DOWN = '#f23645';
@@ -82,6 +82,7 @@ export function createViewer(container, legend) {
   }, 1);
   chart.panes()[1].setStretchFactor(0.22);
   const zigzag = createZigzag(chart, priceFormat);
+  const count = createCount(chart, priceFormat);
   let zigzagLabel = '';
 
   function renderLegend(bar, i) {
@@ -112,8 +113,11 @@ export function createViewer(container, legend) {
       symbol = newSymbol;
       tf = newTf;
       candles = data;
-      // Otro gráfico: los pivotes del anterior no sirven hasta que llegue el análisis nuevo.
-      if (!sameView) zigzag.clear();
+      // Otro gráfico: los pivotes y el conteo del anterior no sirven hasta el análisis nuevo.
+      if (!sameView) {
+        zigzag.clear();
+        count.setCount(null);
+      }
       // Los tiempos van tal cual: Lightweight Charts los dibuja en UTC.
       ohlc = data.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
       series.candles.setData(ohlc);
@@ -145,6 +149,15 @@ export function createViewer(container, legend) {
       zigzag.setVisible(visible);
       zigzagLabel = visible ? label : '';
       renderLegend(ohlc.at(-1), ohlc.length - 1);
+    },
+
+    setCount(selected) {
+      count.setCount(selected);
+    },
+
+    setCountVisible(visible) {
+      count.setVisible(visible);
+      if (!visible) count.setCount(null);
     },
 
     setStyle(newStyle) {

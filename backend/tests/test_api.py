@@ -69,6 +69,28 @@ def test_analisis_devuelve_los_pivotes(client, provider):
     assert body["pivots"][-1]["confirmed"] is False
 
 
+def test_analisis_devuelve_conteos(client, provider):
+    # Impulso alcista armado con velas de 1 de rango: 1 a 110, 2 a 104,5 y 3 a 120,68.
+    points = [100, 110, 104.5, 120.68, 117.5]
+    prices = [points[0]]
+    for a, b in zip(points, points[1:], strict=False):
+        prices += [a + (b - a) * k / 8 for k in range(1, 9)]
+    day = 86_400
+    provider.candles = [candle(ts("2026-10-01 00:00") + i * day, p) for i, p in enumerate(prices)]
+
+    body = client.get(
+        "/api/analysis", params={"symbol": "AAPL", "tf": "1D", "atr_len": 3, "atr_mult": 2}
+    ).json()
+
+    assert 1 <= len(body["counts"]) <= 3
+    count = body["counts"][0]
+    assert {"id", "type", "direction", "score", "waves", "current", "zone", "invalidation"} <= set(
+        count
+    )
+    # "from" es palabra reservada en Python: el modelo usa from_ y la API manda "from".
+    assert set(count["waves"][0]) == {"label", "start", "end", "from", "to"}
+
+
 def test_analisis_valida_el_multiplicador(client):
     params = {"symbol": "AAPL", "tf": "1D", "atr_mult": 0}
     assert client.get("/api/analysis", params=params).status_code == 422

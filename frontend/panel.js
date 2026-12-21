@@ -1,0 +1,83 @@
+// Panel con los mejores conteos del motor: tocás uno y se dibuja en el gráfico.
+const price = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const score = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
+
+const NAMES = {
+  'impulse-up': 'Impulso alcista',
+  'impulse-down': 'Impulso bajista',
+  'abc-up': 'ABC alcista',
+  'abc-down': 'ABC bajista',
+};
+const WHERE = {
+  wave_3: 'en la 3',
+  wave_4: 'en la 4',
+  wave_5: 'en la 5',
+  after_5: 'terminó la 5',
+  wave_C: 'en la C',
+  after_C: 'terminó la C',
+};
+const SCORE_HELP = 'Qué tan cerca caen sus proporciones de las guías de Elliott, de 0 a 1. No es una probabilidad.';
+
+export const countTitle = (c) => `${NAMES[`${c.type}-${c.direction}`]} · ${WHERE[c.current]}`;
+
+export function createPanel(root, { onSelect }) {
+  let counts = [];
+  let selected = null;
+
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('.panel-head')) {
+      root.classList.toggle('collapsed');
+      return;
+    }
+    const item = e.target.closest('[data-id]');
+    if (!item) return;
+    selected = item.dataset.id;
+    render();
+    onSelect(counts.find((c) => c.id === selected) ?? null);
+  });
+
+  function guideRows(c) {
+    return c.guides.map((g) => `<tr><td>${g.name}</td><td>${percent.format(g.ratio)}</td><td class="ideal">${g.ideal}</td>
+      <td><span class="meter" title="${score.format(g.score)}"><span style="width:${Math.round(g.score * 100)}%"></span></span></td></tr>`).join('');
+  }
+
+  function render() {
+    const current = counts.find((c) => c.id === selected);
+    const head = `<button class="panel-head" type="button">Conteos${current ? `<span class="summary">${countTitle(current)}</span>` : ''}<span class="chevron">▾</span></button>`;
+    if (!counts.length) {
+      root.innerHTML = `${head}<p class="empty">Sin conteos que cumplan las reglas con este zigzag. Probá otro multiplicador del ATR.</p>`;
+      return;
+    }
+    const items = counts.map((c) => {
+      const active = c.id === selected;
+      const lines = [
+        c.zone ? `<div class="meta"><span class="key">Zona</span> ${price.format(c.zone.low)} – ${price.format(c.zone.high)}</div>` : '',
+        c.invalidation
+          ? `<div class="meta"><span class="key">Invalida</span> <span class="invalid">${price.format(c.invalidation.price)}</span></div>`
+          : '<div class="meta"><span class="key">Invalida</span> sin regla: la estructura terminó</div>',
+      ];
+      const detail = active ? `
+        ${c.zone ? `<div class="note">${c.zone.label}</div>` : ''}
+        ${c.invalidation ? `<div class="note">Si cruza ${price.format(c.invalidation.price)}: ${c.invalidation.rule}.</div>` : ''}
+        <table class="guides">${guideRows(c)}</table>` : '';
+      return `<li><button type="button" data-id="${c.id}" class="${active ? 'active' : ''}">
+        <div class="row"><span class="name">${countTitle(c)}</span><span class="score" title="${SCORE_HELP}">${score.format(c.score)}</span></div>
+        ${lines.join('')}${detail}</button></li>`;
+    }).join('');
+    root.innerHTML = `${head}<ol>${items}</ol>`;
+  }
+
+  return {
+    // Conserva el elegido si sigue en la lista nueva; si no, elige el mejor.
+    setCounts(newCounts) {
+      counts = newCounts;
+      if (!counts.some((c) => c.id === selected)) selected = counts[0]?.id ?? null;
+      render();
+      return counts.find((c) => c.id === selected) ?? null;
+    },
+    setVisible(visible) {
+      root.hidden = !visible;
+    },
+  };
+}

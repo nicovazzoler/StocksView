@@ -1,5 +1,6 @@
 // Pantalla del visor: elige acción, temporalidad y estilo, y pide las velas a la API.
 import { createViewer } from './chart.js';
+import { createPanel } from './panel.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -7,9 +8,11 @@ const state = {
   tf: localStorage.getItem('tf') || '1D',
   style: localStorage.getItem('style') || 'candles',
   zigzag: localStorage.getItem('zigzag') !== 'off',
+  counts: localStorage.getItem('counts') !== 'off',
   atrMult: Number(localStorage.getItem('atrMult')) || 2,
 };
 const viewer = createViewer($('chart'), $('legend'));
+const panel = createPanel($('counts'), { onSelect: (count) => viewer.setCount(count) });
 // Todas las horas en UTC, igual que el gráfico.
 const clock = new Intl.DateTimeFormat('es-AR', {
   timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -73,9 +76,9 @@ async function load({ refresh = false } = {}) {
 
 const zigzagLabel = () => `Zigzag ${state.atrMult}×ATR`;
 
-// Pide los pivotes al motor para el gráfico que está en pantalla.
+// Pide pivotes y conteos al motor para el gráfico que está en pantalla.
 async function loadAnalysis() {
-  if (!state.zigzag) return;
+  if (!state.zigzag && !state.counts) return;
   const id = ++analysisId;
   const { symbol, tf, atrMult } = state;
   try {
@@ -83,8 +86,10 @@ async function loadAnalysis() {
     const data = await api(`/analysis?${params}`);
     if (id !== analysisId || symbol !== state.symbol || tf !== state.tf) return;
     viewer.setPivots(data.pivots, zigzagLabel());
+    const chosen = panel.setCounts(data.counts);
+    if (state.counts) viewer.setCount(chosen);
   } catch (err) {
-    if (id === analysisId) setStatus(`<span class="warning">Zigzag: ${err.message}</span>`);
+    if (id === analysisId) setStatus(`<span class="warning">Análisis: ${err.message}</span>`);
   }
 }
 
@@ -122,6 +127,14 @@ $('zz-on').addEventListener('change', (e) => {
   state.zigzag = e.target.checked;
   localStorage.setItem('zigzag', state.zigzag ? 'on' : 'off');
   viewer.setZigzagVisible(state.zigzag, zigzagLabel());
+  loadAnalysis();
+});
+
+$('counts-on').addEventListener('change', (e) => {
+  state.counts = e.target.checked;
+  localStorage.setItem('counts', state.counts ? 'on' : 'off');
+  viewer.setCountVisible(state.counts);
+  panel.setVisible(state.counts);
   loadAnalysis();
 });
 
@@ -167,6 +180,11 @@ markActive('styles', 'style', state.style);
 viewer.setStyle(state.style);
 $('zz-on').checked = state.zigzag;
 $('zz-mult').value = state.atrMult;
+$('counts-on').checked = state.counts;
 viewer.setZigzagVisible(state.zigzag, zigzagLabel());
+viewer.setCountVisible(state.counts);
+panel.setVisible(state.counts);
+// En pantallas chicas el panel arranca cerrado para no tapar las velas.
+if (matchMedia('(max-width: 600px)').matches) $('counts').classList.add('collapsed');
 renderSymbols(await api('/symbols'));
 load();
