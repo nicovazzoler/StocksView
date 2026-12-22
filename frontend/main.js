@@ -38,6 +38,7 @@ let methodId = 0;
 let methodSymbol = null;
 let multTimer = null;
 let symbolGroups = [];
+let shownKey = null;
 
 async function api(path, options) {
   const res = await fetch(`/api${path}`, options);
@@ -100,7 +101,14 @@ async function load({ refresh = false } = {}) {
   }
 }
 
-const zigzagLabel = () => `Zigzag ${state.atrMult}×ATR`;
+// En 1W y 1D el motor puede agrandar el multiplicador para contar el grado de esa temporalidad.
+let zigzagMult = null;
+const fmtMult = (m) => Number(m.toFixed(1)).toLocaleString('es-AR');
+const zigzagLabel = () => {
+  const used = zigzagMult ?? state.atrMult;
+  const label = `Zigzag ${fmtMult(used)}×ATR`;
+  return used > state.atrMult ? `${label} (grado de ${state.tf})` : label;
+};
 
 // Pide pivotes y conteos al motor para el gráfico que está en pantalla.
 async function loadAnalysis() {
@@ -111,10 +119,17 @@ async function loadAnalysis() {
     const params = new URLSearchParams({ symbol, tf, atr_mult: atrMult });
     const data = await api(`/analysis?${params}`);
     if (id !== analysisId || symbol !== state.symbol || tf !== state.tf) return;
+    zigzagMult = data.zigzag_mult;
     viewer.setPivots(data.pivots, zigzagLabel());
     viewer.setTrigger(data.trigger);
     const chosen = panel.setCounts(data.counts, data);
     if (state.counts) viewer.setCount(chosen);
+    // Solo la primera vez que llega el análisis de este gráfico: después manda el zoom de uno.
+    const key = `${symbol}|${tf}`;
+    if (state.counts && key !== shownKey) {
+      shownKey = key;
+      viewer.showCount(chosen);
+    }
     editor.setAnalysis(data);
   } catch (err) {
     if (id === analysisId) setStatus(`<span class="warning">Análisis: ${err.message}</span>`);
