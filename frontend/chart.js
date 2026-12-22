@@ -6,6 +6,7 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
+  PriceScaleMode,
   createChart,
   createSeriesMarkers,
 } from './vendor/lightweight-charts.standalone.production.mjs';
@@ -169,6 +170,10 @@ export function createViewer(container, legend) {
       candles = data;
       // Otro gráfico: los pivotes y el conteo del anterior no sirven hasta el análisis nuevo.
       if (!sameView) {
+        // 1W abarca décadas: en escala lineal, los primeros ciclos quedan aplastados contra el piso.
+        chart.priceScale('right').applyOptions({
+          mode: tf === '1W' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+        });
         zigzag.clear();
         count.setCount(null);
         setTrigger(null);
@@ -210,6 +215,20 @@ export function createViewer(container, legend) {
 
     setCount(selected) {
       count.setCount(selected);
+    },
+
+    // Si el conteo arranca antes de lo que se ve (en 1W puede ser hace décadas), abre la
+    // vista hasta su inicio, con un poco de aire a los costados.
+    showCount(selected) {
+      const ts = chart.timeScale();
+      const range = ts.getVisibleRange();
+      if (!selected || !range || !ohlc.length) return;
+      const start = selected.waves[0].start;
+      if (start >= range.from) return;
+      // Por índice de vela: setVisibleRange se aplica recién en el cuadro siguiente.
+      const first = Math.max(0, ohlc.findIndex((c) => c.time >= start));
+      const pad = (ohlc.length - first) * 0.04;
+      ts.setVisibleLogicalRange({ from: first - pad, to: ohlc.length - 1 + pad });
     },
 
     setCountVisible(visible) {

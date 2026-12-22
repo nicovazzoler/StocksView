@@ -146,6 +146,9 @@ class Level(BaseModel):
     note: str | None = None
     # Cambios a mano que no se pudieron aplicar con este zigzag.
     edit_notes: list[str] = []
+    # El multiplicador del zigzag con el que se contó: en 1W y 1D puede ser mayor que el
+    # pedido, para que el conteo sea del grado de la temporalidad.
+    atr_mult: float | None = None
 
 
 class Trigger(BaseModel):

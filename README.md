@@ -53,9 +53,15 @@ suavizado de Wilder). Usa el máximo y el mínimo de cada vela. El último tramo
 punteado porque su pivote todavía puede moverse. El motor está en `backend/app/engine/`
 y no depende de la API ni de los datos: recibe velas y devuelve pivotes.
 
+En 1W y 1D el zigzag se agranda solo (×1,5, ×2, ×3… sobre el `atr_mult` pedido) hasta que
+los pivotes que mira el conteo cubren el grado de la temporalidad: en 1W, el ciclo, toda la
+historia en 20 pivotes; en 1D, el primario, un año y medio como mínimo en 12 pivotes. La
+leyenda muestra el multiplicador usado. 1W se dibuja en escala logarítmica y, al abrir una
+temporalidad, la vista se abre hasta el inicio del conteo.
+
 ## Conteos
 
-Sobre los últimos 12 pivotes del zigzag, el motor prueba toda combinación (contigua o no)
+Sobre los últimos pivotes del zigzag (12; 20 en 1W), el motor prueba toda combinación (contigua o no)
 como impulso 1-2-3-4-5 o como ABC, alcista y bajista. Cada punto tiene que ser el extremo
 de su tramo, así una onda puede tener adentro sus pivotes menores.
 

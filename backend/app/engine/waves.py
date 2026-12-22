@@ -54,11 +54,15 @@ class Frame:
         return (self.low is None or price >= self.low) and (self.high is None or price <= self.high)
 
 
+# Cuántos pivotes, contando desde el último, mira un conteo libre (1W y 1D).
+WINDOW = 12
+
+
 def find_counts(
     candles: Sequence[Candle],
     pivots: Sequence[Pivot],
     guides: WaveGuides | None = None,
-    window: int = 12,
+    window: int = WINDOW,
     max_trailing: int = 4,
     top: int = 3,
     frame: Frame | None = None,

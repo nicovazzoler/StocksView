@@ -5,10 +5,11 @@ el de 1h. En 5m no se cuentan ondas: solo se marcan el último máximo y mínimo
 """
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from app.config import WaveGuides
 from app.engine.edits import apply_moves, guides_with, manual_points
-from app.engine.waves import Frame, find_counts, manual_count
+from app.engine.waves import WINDOW, Frame, find_counts, manual_count
 from app.engine.zigzag import zigzag
 from app.models import Candle, Count, Level, Override, Pivot, Timeframe, Trigger
 
@@ -19,6 +20,26 @@ PARENT = {TF.H4: TF.D1, TF.H1: TF.H4, TF.M15: TF.H1}
 TOLERANCE_BARS = 3
 # Margen de precio en el punto de arranque: el máximo de 1D y el de 4h pueden diferir en centavos.
 PRICE_SLACK = 0.002
+
+
+@dataclass(frozen=True)
+class Degree:
+    """Cuánto tiempo tienen que cubrir los pivotes que mira un conteo libre."""
+
+    years: float | None  # None: toda la historia
+    window: int  # cuántos pivotes mira el conteo
+
+
+# 1W es el ciclo: toda la historia, porque un ciclo puede durar 10 o 20 años y conviene ver
+# el anterior si lo hubo. 1D es el primario: un año y medio como mínimo. Con el zigzag de
+# 2×ATR, 1D veía unos 5 meses y 1W menos de 2 años: contaban una subonda.
+DEGREES = {TF.W1: Degree(None, 20), TF.D1: Degree(1.5, WINDOW)}
+# Pasos con los que se agranda el multiplicador pedido hasta cubrir ese tiempo.
+DEGREE_STEPS = (1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0)
+# Sin grado mayor a la vista, sirve cualquier zigzag con hasta un 10% más de pivotes que
+# el más grueso.
+PLATEAU = 1.1
+YEAR = 365 * 86_400
 
 WAVE_NAMES = {
     "wave_2": "la 2",
@@ -101,16 +122,44 @@ def top_down(
             continue
         candles = series[tf]
         override = overrides.get(tf) or Override()
-        pivots, notes = apply_moves(candles, zigzag(candles, atr_len, atr_mult), override.moves)
+        if tf in DEGREES:
+            raw, mult = degree_pivots(candles, DEGREES[tf], atr_len, atr_mult)
+        else:
+            raw, mult = zigzag(candles, atr_len, atr_mult), atr_mult
+        pivots, notes = apply_moves(candles, raw, override.moves)
         tf_guides = guides_with(guides, override.zones)
         parent_tf = PARENT.get(tf)
         if parent_tf is None:
-            level = Level(tf=tf, counts=find_counts(candles, pivots, tf_guides))
+            window = DEGREES[tf].window if tf in DEGREES else WINDOW
+            level = Level(tf=tf, counts=find_counts(candles, pivots, tf_guides, window=window))
         else:
             parent_level = out[parent_tf][1] if parent_tf in out else None
             level = _framed_level(tf, candles, pivots, parent_tf, parent_level, tf_guides)
-        out[tf] = pivots, _with_manual(level, pivots, override, tf_guides, notes)
+        level = _with_manual(level, pivots, override, tf_guides, notes)
+        out[tf] = pivots, level.model_copy(update={"atr_mult": mult})
     return out
+
+
+def degree_pivots(
+    candles: Sequence[Candle], degree: Degree, atr_len: int, atr_mult: float
+) -> tuple[list[Pivot], float]:
+    """El zigzag más fino (desde `atr_mult`) cuya ventana de pivotes cubre el grado.
+
+    Si la historia entera ya entra en la ventana, no hace falta agrandarlo. Si ningún paso la
+    cubre, no hay un grado mayor que buscar: se queda con el más fino de los que tienen casi
+    tan pocos pivotes como el más grueso.
+    """
+    tried: list[tuple[list[Pivot], float]] = []
+    for step in DEGREE_STEPS:
+        mult = atr_mult * step
+        pivots = zigzag(candles, atr_len, mult)
+        if len(pivots) <= degree.window or (
+            degree.years and candles[-1].time - pivots[-degree.window].time >= degree.years * YEAR
+        ):
+            return pivots, mult
+        tried.append((pivots, mult))
+    fewest = min(len(p) for p, _ in tried)
+    return next((p, m) for p, m in tried if len(p) <= PLATEAU * fewest)
 
 
 def _with_manual(

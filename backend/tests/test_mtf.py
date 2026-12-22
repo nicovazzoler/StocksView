@@ -1,11 +1,23 @@
+import math
+
+from conftest import candle, ts
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from test_waves import path
 from test_zigzag import moves, random_candles
 
-from app.engine.mtf import PRICE_SLACK, TOLERANCE_BARS, frame_for, top_down, wave_in_progress
-from app.engine.waves import find_counts
-from app.engine.zigzag import zigzag_by_threshold
+from app.engine.mtf import DEGREES as WAVE_DEGREES
+from app.engine.mtf import (
+    PRICE_SLACK,
+    TOLERANCE_BARS,
+    YEAR,
+    degree_pivots,
+    frame_for,
+    top_down,
+    wave_in_progress,
+)
+from app.engine.waves import WINDOW, find_counts
+from app.engine.zigzag import zigzag, zigzag_by_threshold
 from app.models import Candle, Timeframe
 
 TF = Timeframe
@@ -85,3 +97,46 @@ def test_cada_conteo_cae_dentro_de_su_onda_mayor(steps, mult):
             assert min(prices) >= start.to - slack
         else:
             assert max(prices) <= start.to + slack
+
+
+def ondas(years: int, start: str, big: int = 240) -> list[Candle]:
+    """Diarias con ondas chicas de 20 días dentro de ondas grandes de `big` días."""
+    t0 = ts(f"{start} 00:00")
+    return [
+        candle(
+            t0 + i * 86_400,
+            price=100 + 30 * math.sin(2 * math.pi * i / big) + 3 * math.sin(2 * math.pi * i / 20),
+        )
+        for i in range(years * 365)
+    ]
+
+
+def test_1d_agranda_el_zigzag_hasta_cubrir_el_primario():
+    candles = ondas(3, "2023-01-02")
+    span = WAVE_DEGREES[TF.D1].years * YEAR
+    fine = zigzag(candles, 14, 2.0)
+    pivots, mult = degree_pivots(candles, WAVE_DEGREES[TF.D1], 14, 2.0)
+
+    assert candles[-1].time - fine[-WINDOW].time < span
+    assert mult > 2.0
+    assert candles[-1].time - pivots[-WINDOW].time >= span
+
+
+def test_1w_mira_toda_la_historia():
+    # Ondas grandes de 3 años: en 12 años entran en la ventana de 20 pivotes.
+    candles = ondas(12, "2014-01-02", big=3 * 365)
+    pivots, mult = degree_pivots(candles, WAVE_DEGREES[TF.W1], 14, 2.0)
+    assert len(pivots) <= WAVE_DEGREES[TF.W1].window
+    assert len(zigzag(candles, 14, 2.0)) > WAVE_DEGREES[TF.W1].window
+
+
+def test_si_no_hay_grado_mayor_no_sigue_agrandando():
+    # Ondas grandes de 240 días: de 4×ATR en adelante el zigzag casi no pierde pivotes.
+    candles = ondas(12, "2014-01-02")
+    assert degree_pivots(candles, WAVE_DEGREES[TF.W1], 14, 2.0)[1] == 4.0
+
+
+def test_con_poca_historia_el_zigzag_queda_como_se_pidio():
+    start = ts("2026-01-02 00:00")
+    candles = [candle(start + i * 86_400, price=100 + (i % 9)) for i in range(60)]
+    assert degree_pivots(candles, WAVE_DEGREES[TF.D1], 14, 2.0)[1] == 2.0

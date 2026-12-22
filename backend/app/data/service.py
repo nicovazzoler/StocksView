@@ -11,6 +11,7 @@ from app.data.markets import market_for
 from app.data.provider import CandleProvider, ProviderError
 from app.data.resample import resample_4h
 from app.models import Candle, Timeframe
+from app.timing import record_yahoo
 
 log = logging.getLogger("stocksview.data")
 
@@ -84,13 +85,16 @@ class CandleService:
 
         start = self._fetch_start(tf, now, last_time)
         stamp = int(now.timestamp())
+        started = time.perf_counter()
         try:
             result = self.provider.fetch(symbol, tf, start)
         except ProviderError as exc:
+            record_yahoo(time.perf_counter() - started)
             self.cache.log_fetch(symbol, tf, stamp, int(start.timestamp()), 0, str(exc))
             log.warning("%s %s: %s", symbol, tf, exc)
             raise
 
+        record_yahoo(time.perf_counter() - started)
         for split in result.splits:
             if self.cache.apply_split(symbol, split):
                 log.info("%s: split %s aplicado a las velas guardadas", symbol, split.ratio)

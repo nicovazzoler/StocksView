@@ -51,6 +51,8 @@ class AnalysisResponse(BaseModel):
     # Cambios a mano guardados para esta acción y temporalidad, y los que no se pudieron aplicar.
     override: Override | None = None
     edit_notes: list[str] = []
+    # Con el que se armaron los pivotes: en 1W y 1D puede ser mayor que `atr_mult`.
+    zigzag_mult: float | None = None
 
 
 class MtfResponse(BaseModel):
@@ -129,6 +131,7 @@ def get_analysis(
         note=level.note,
         override=edits.get(tf),
         edit_notes=level.edit_notes,
+        zigzag_mult=level.atr_mult,
     )
 
 

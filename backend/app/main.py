@@ -15,6 +15,7 @@ from app.data.cache import CandleCache
 from app.data.lists import ListSource
 from app.data.service import CandleService
 from app.data.yahoo import YahooLists, YahooProvider
+from app.timing import timing_middleware
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -44,6 +45,7 @@ def create_app(
         yield
 
     app = FastAPI(title="StocksView", lifespan=lifespan)
+    app.middleware("http")(timing_middleware)
     # Las velas de 1D son ~700 KB de JSON; comprimidas, ~135 KB.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.state.service = service or build_service()
