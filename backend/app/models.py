@@ -121,6 +121,15 @@ class Count(BaseModel):
     zone: Zone | None
     invalidation: Invalidation | None
     guides: list[GuideScore]
+    # Un conteo armado a mano se muestra aunque rompa una regla, marcado como inválido.
+    manual: bool = False
+    rules_ok: bool = True
+    broken_rule: str | None = None
+
+
+# Si los conteos de una temporalidad entran en la onda mayor: free (no tiene mayor), fits,
+# early (la onda mayor recién empieza), none, o manual (el conteo lo eligió uno).
+Fit = Literal["free", "fits", "early", "none", "manual"]
 
 
 class Level(BaseModel):
@@ -133,8 +142,10 @@ class Level(BaseModel):
     parent: Count | None = None
     # free: 1W y 1D, que no dependen de otra. early: la onda mayor recién empieza y
     # todavía no hay pivotes para contar adentro.
-    fit: Literal["free", "fits", "early", "none"] = "free"
+    fit: Fit = "free"
     note: str | None = None
+    # Cambios a mano que no se pudieron aplicar con este zigzag.
+    edit_notes: list[str] = []
 
 
 class Trigger(BaseModel):
@@ -157,3 +168,35 @@ class Step(BaseModel):
 class Method(BaseModel):
     side: Literal["long", "short"] | None
     steps: list[Step]
+
+
+ZoneKey = Literal["wave2", "wave3_zone", "wave4", "wave5", "correction_zone", "wave_b", "wave_c"]
+
+
+class PivotMove(BaseModel):
+    """Un pivote del zigzag que se corre a otra vela: from_time es su vela original."""
+
+    from_time: int
+    to_time: int
+
+
+class ManualCount(BaseModel):
+    """Un conteo elegido a mano: los tiempos de sus pivotes, del inicio al último final."""
+
+    type: Literal["impulse", "abc"]
+    points: list[int] = Field(min_length=2, max_length=6)
+
+
+class ZoneRange(BaseModel):
+    """Porcentajes de una zona de Fibonacci, como proporción (0.382 = 38,2%)."""
+
+    low: float = Field(gt=0, le=5)
+    high: float = Field(gt=0, le=5)
+
+
+class Override(BaseModel):
+    """Cambios a mano de una acción en una temporalidad."""
+
+    moves: list[PivotMove] = []
+    count: ManualCount | None = None
+    zones: dict[ZoneKey, ZoneRange] = {}

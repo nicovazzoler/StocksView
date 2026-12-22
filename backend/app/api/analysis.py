@@ -1,5 +1,4 @@
 from collections.abc import Iterable
-from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
@@ -9,9 +8,21 @@ from app.config import settings
 from app.data.provider import ProviderError
 from app.data.service import CandleService
 from app.engine import method
+from app.engine.edits import GUIDE_ZONES, TUPLE_ZONES, apply_moves
 from app.engine.mtf import CHAIN, minor_levels, top_down
 from app.engine.zigzag import zigzag
-from app.models import Candle, Count, Level, Method, Pivot, Timeframe, Trigger
+from app.models import (
+    Candle,
+    Count,
+    Fit,
+    Level,
+    Method,
+    Override,
+    Pivot,
+    Timeframe,
+    Trigger,
+    ZoneRange,
+)
 
 router = APIRouter()
 TF = Timeframe
@@ -33,9 +44,12 @@ class AnalysisResponse(BaseModel):
     # De 4h para abajo: el conteo mayor que encuadra a estos y si alguno encaja.
     parent_tf: Timeframe | None = None
     parent: Count | None = None
-    fit: Literal["free", "fits", "early", "none"] = "free"
+    fit: Fit = "free"
     note: str | None = None
     trigger: Trigger | None = None
+    # Cambios a mano guardados para esta acción y temporalidad, y los que no se pudieron aplicar.
+    override: Override | None = None
+    edit_notes: list[str] = []
 
 
 class MtfResponse(BaseModel):
@@ -60,6 +74,11 @@ def load(
     return series
 
 
+def overrides(service: CandleService, symbol: str, tfs: Iterable[Timeframe]) -> dict:
+    found = {tf: service.cache.override(symbol, tf) for tf in tfs}
+    return {tf: o for tf, o in found.items() if o is not None}
+
+
 @router.get("/analysis")
 def get_analysis(
     request: Request,
@@ -79,18 +98,25 @@ def get_analysis(
     params = {"symbol": symbol, "tf": tf, "atr_len": atr_len, "atr_mult": atr_mult}
 
     if tf is TF.M5:
+        override = service.cache.override(symbol, tf)
+        pivots, notes = apply_moves(
+            candles, zigzag(candles, atr_len, atr_mult), override.moves if override else []
+        )
         return AnalysisResponse(
             **params,
-            pivots=zigzag(candles, atr_len, atr_mult),
+            pivots=pivots,
             counts=[],
             trigger=minor_levels(candles, atr_len, atr_mult),
             note=NO_WAVES_5M,
+            override=override,
+            edit_notes=notes,
         )
 
     # 1W y 1D se cuentan solos; de 4h para abajo hace falta la cadena desde 1D.
     above = CHAIN[CHAIN.index(TF.D1) : CHAIN.index(tf)] if tf not in (TF.W1, TF.D1) else ()
     series = load(service, symbol, above, limit) | {tf: candles}
-    pivots, level = top_down(series, atr_len, atr_mult, settings.wave_guides)[tf]
+    edits = overrides(service, symbol, series)
+    pivots, level = top_down(series, atr_len, atr_mult, settings.wave_guides, edits)[tf]
     return AnalysisResponse(
         **params,
         pivots=pivots,
@@ -99,6 +125,8 @@ def get_analysis(
         parent=level.parent,
         fit=level.fit,
         note=level.note,
+        override=edits.get(tf),
+        edit_notes=level.edit_notes,
     )
 
 
@@ -115,7 +143,8 @@ def get_mtf(
     series = load(service, symbol, [*CHAIN, TF.M5])
     if not series:
         raise HTTPException(502, f"No hay velas de {symbol}")
-    chain = top_down(series, atr_len, atr_mult, settings.wave_guides)
+    edits = overrides(service, symbol, series)
+    chain = top_down(series, atr_len, atr_mult, settings.wave_guides, edits)
     levels = {tf: level for tf, (_, level) in chain.items()}
     trigger = minor_levels(series[TF.M5], atr_len, atr_mult) if TF.M5 in series else None
     price = trigger.close if trigger else (series[TF.M15][-1].close if series.get(TF.M15) else None)
@@ -127,3 +156,34 @@ def get_mtf(
         trigger=trigger,
         method=method.evaluate(levels, trigger, price, settings.wave_guides),
     )
+
+
+@router.get("/zones")
+def get_zones() -> dict[str, ZoneRange]:
+    """Porcentajes de zona que usa el motor si no se cambian a mano."""
+    g = settings.wave_guides
+    out = {k: ZoneRange(low=getattr(g, k).low, high=getattr(g, k).high) for k in GUIDE_ZONES}
+    for k in TUPLE_ZONES:
+        low, high = getattr(g, k)
+        out[k] = ZoneRange(low=low, high=high)
+    return out
+
+
+@router.get("/overrides")
+def get_override(request: Request, symbol: str, tf: Timeframe) -> Override:
+    """Cambios a mano de una acción en una temporalidad (vacío si no hay)."""
+    return get_service(request).cache.override(clean_symbol(symbol), tf) or Override()
+
+
+@router.put("/overrides")
+def put_override(request: Request, symbol: str, tf: Timeframe, override: Override) -> Override:
+    """Guarda los cambios a mano. Pisa los anteriores de esa acción y temporalidad."""
+    service = get_service(request)
+    service.cache.save_override(clean_symbol(symbol), tf, override, int(service.clock()))
+    return override
+
+
+@router.delete("/overrides", status_code=204)
+def delete_override(request: Request, symbol: str, tf: Timeframe) -> None:
+    """Vuelve al conteo automático."""
+    get_service(request).cache.delete_override(clean_symbol(symbol), tf)

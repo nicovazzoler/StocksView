@@ -113,3 +113,68 @@ def test_en_5m_no_se_cuentan_ondas(client, provider):
     assert body["counts"] == []
     assert "5m no se cuentan" in body["note"]
     assert "high" in body["trigger"]
+
+
+def test_cambios_a_mano_se_guardan_y_se_borran(client):
+    params = {"symbol": "aapl", "tf": "1h"}
+    body = {
+        "moves": [{"from_time": 10, "to_time": 20}],
+        "zones": {"wave2": {"low": 0.5, "high": 0.7}},
+    }
+
+    assert client.get("/api/overrides", params=params).json()["moves"] == []
+    assert client.put("/api/overrides", params=params, json=body).status_code == 200
+    saved = client.get("/api/overrides", params={"symbol": "AAPL", "tf": "1h"}).json()
+    assert saved["moves"] == body["moves"]
+    assert saved["zones"]["wave2"] == {"low": 0.5, "high": 0.7}
+
+    assert client.delete("/api/overrides", params=params).status_code == 204
+    assert client.get("/api/overrides", params=params).json()["zones"] == {}
+
+
+def test_zona_invalida_da_422(client):
+    body = {"zones": {"wave9": {"low": 0.5, "high": 0.7}}}
+    assert (
+        client.put("/api/overrides", params={"symbol": "AAPL", "tf": "1h"}, json=body).status_code
+        == 422
+    )
+
+
+def test_el_analisis_avisa_un_cambio_que_no_se_puede_aplicar(client, provider):
+    prices = [100 + i for i in range(20)] + [119 - i for i in range(20)]
+    provider.candles = [
+        candle(ts("2026-10-01 00:00") + i * 86_400, p) for i, p in enumerate(prices)
+    ]
+    params = {"symbol": "AAPL", "tf": "1D"}
+    client.put("/api/overrides", params=params, json={"moves": [{"from_time": 1, "to_time": 2}]})
+
+    body = client.get("/api/analysis", params=params | {"atr_len": 5}).json()
+
+    assert body["override"]["moves"]
+    assert "no está en este zigzag" in body["edit_notes"][0]
+
+
+def test_zonas_por_defecto(client):
+    zones = client.get("/api/zones").json()
+    assert zones["wave2"] == {"low": 0.5, "high": 0.618}
+    assert zones["correction_zone"] == {"low": 0.382, "high": 0.618}
+    assert len(zones) == 7
+
+
+def test_el_conteo_a_mano_sale_primero_en_el_analisis(client, provider):
+    prices = (
+        [100 + i for i in range(20)] + [119 - i for i in range(10)] + [110 + i for i in range(15)]
+    )
+    provider.candles = [
+        candle(ts("2026-10-01 00:00") + i * 86_400, p) for i, p in enumerate(prices)
+    ]
+    params = {"symbol": "AAPL", "tf": "1D", "atr_len": 5}
+    pivots = client.get("/api/analysis", params=params).json()["pivots"]
+    count = {"type": "impulse", "points": [p["time"] for p in pivots[:3]]}
+    client.put("/api/overrides", params=params, json={"count": count})
+
+    body = client.get("/api/analysis", params=params).json()
+
+    assert body["fit"] == "manual"
+    assert body["counts"][0]["manual"] is True
+    assert body["counts"][0]["current"] == "wave_3"

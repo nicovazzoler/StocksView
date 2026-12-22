@@ -29,6 +29,10 @@ class WaveGuides(BaseModel):
     wave5: Guide = Guide(low=0.618, high=1.0, tolerance=0.4, weight=0.5)  # 5 / 1
     wave_b: Guide = Guide(low=0.382, high=0.786, tolerance=0.25, weight=1.0)  # B / A
     wave_c: Guide = Guide(low=1.0, high=1.618, tolerance=0.4, weight=1.0)  # C / A
+    # Zonas que no son guías del puntaje: el largo típico de la 3 (veces la 1) y el retroceso
+    # esperado después de un impulso completo.
+    wave3_zone: tuple[float, float] = (1.618, 2.618)
+    correction_zone: tuple[float, float] = (0.382, 0.618)
     # Alternancia entre la 2 y la 4: 1 si sus retrocesos difieren en `alternation_gap` o más.
     alternation_weight: float = 0.5
     alternation_gap: float = 0.25
