@@ -245,3 +245,12 @@ def test_las_respuestas_grandes_van_comprimidas(client, provider):
     ]
     r = client.get("/api/candles?symbol=AAPL&tf=5m", headers={"Accept-Encoding": "gzip"})
     assert r.headers["content-encoding"] == "gzip"
+
+
+def test_cada_pedido_dice_cuanto_tardo_y_cuanto_fue_yahoo(client, provider):
+    provider.candles = [candle(ts("2026-12-14 15:00"), price=100)]
+    first = client.get("/api/candles?symbol=AAPL&tf=5m")
+    again = client.get("/api/candles?symbol=AAPL&tf=5m")
+    assert "1 pedidos a Yahoo" in first.headers["server-timing"]
+    # La segunda sale de la base.
+    assert "0 pedidos a Yahoo" in again.headers["server-timing"]
