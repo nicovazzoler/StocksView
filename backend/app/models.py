@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Timeframe(StrEnum):
@@ -68,3 +68,56 @@ class Pivot(BaseModel):
     index: int
     # False en el último: puede moverse con la vela siguiente.
     confirmed: bool
+
+
+class Wave(BaseModel):
+    """Una onda del conteo, de pivote a pivote."""
+
+    label: str
+    start: int
+    end: int
+    from_: float = Field(serialization_alias="from")
+    to: float
+
+
+class Zone(BaseModel):
+    """Dónde se espera que termine la onda en curso, por Fibonacci."""
+
+    low: float
+    high: float
+    label: str
+    # Desde cuándo se dibuja: el final de la última onda contada.
+    start: int
+
+
+class Invalidation(BaseModel):
+    """Precio que, si se cruza, rompe una regla y descarta el conteo."""
+
+    price: float
+    rule: str
+
+
+class GuideScore(BaseModel):
+    """Cómo le fue al conteo en una guía: la proporción medida y su puntaje de 0 a 1."""
+
+    name: str
+    ratio: float
+    ideal: str
+    score: float
+
+
+Current = Literal["wave_3", "wave_4", "wave_5", "after_5", "wave_C", "after_C"]
+
+
+class Count(BaseModel):
+    """Un conteo posible: sus ondas, en cuál estamos, su zona y su invalidación."""
+
+    id: str
+    type: Literal["impulse", "abc"]
+    direction: Literal["up", "down"]
+    score: float
+    waves: list[Wave]
+    current: Current
+    zone: Zone | None
+    invalidation: Invalidation | None
+    guides: list[GuideScore]
