@@ -33,9 +33,29 @@ IMPULSE = _Shape(
     ("1", "2", "3", "4", "5"),
     broken_impulse_rule,
     score_impulse,
-    {2: "wave_3", 3: "wave_4", 4: "wave_5", 5: "after_5"},
+    {1: "wave_2", 2: "wave_3", 3: "wave_4", 4: "wave_5", 5: "after_5"},
 )
-ABC = _Shape("abc", ("A", "B", "C"), broken_abc_rule, score_abc, {2: "wave_C", 3: "after_C"})
+ABC = _Shape(
+    "abc", ("A", "B", "C"), broken_abc_rule, score_abc, {1: "wave_B", 2: "wave_C", 3: "after_C"}
+)
+
+
+@dataclass(frozen=True)
+class Frame:
+    """El encuadre que pone la onda mayor a un conteo de una temporalidad más chica.
+
+    El conteo tiene que arrancar entre `start_from` y `start_to` (tiempos UTC), tener una de
+    las formas de `shapes` ((tipo, dirección)) y no sacar ningún punto de [low, high].
+    """
+
+    start_from: int
+    start_to: int
+    shapes: frozenset[tuple[str, str]]
+    low: float | None = None
+    high: float | None = None
+
+    def holds(self, price: float) -> bool:
+        return (self.low is None or price >= self.low) and (self.high is None or price <= self.high)
 
 
 def find_counts(
@@ -45,6 +65,7 @@ def find_counts(
     window: int = 12,
     max_trailing: int = 4,
     top: int = 3,
+    frame: Frame | None = None,
 ) -> list[Count]:
     """Los `top` mejores conteos que describen dónde está el precio ahora.
 
@@ -53,9 +74,17 @@ def find_counts(
     estar incompleto ("terminó la 3, estamos en la 4"), pero lo que pasó después de su último
     punto tiene que seguir encajando: la onda en curso no estiró la anterior ni rompió una
     regla, y no hay más de `max_trailing` pivotes sin contar.
+
+    Con `frame`, en vez de los últimos `window` pivotes usa todos desde el inicio del encuadre,
+    y acepta conteos de una sola onda ("terminó la 1, estamos en la 2"): sin encuadre serían
+    cualquier tramo suelto, pero dentro de una onda mayor que recién empieza son lo que hay.
     """
+    min_waves = 1 if frame else 2
     guides = guides or WaveGuides()
-    base = max(0, len(pivots) - window)
+    if frame:
+        base = next((i for i, p in enumerate(pivots) if p.time >= frame.start_from), len(pivots))
+    else:
+        base = max(0, len(pivots) - window)
     win = list(pivots[base:])
     after = _Extremes(candles)
     best: dict[tuple, Count] = {}
@@ -63,9 +92,17 @@ def find_counts(
     for direction, sign in (("up", 1), ("down", -1)):
         start_kind = "low" if sign == 1 else "high"
         signed = [sign * p.price for p in win]
-        starts = [i for i, p in enumerate(win) if p.kind == start_kind]
+        starts = [
+            i
+            for i, p in enumerate(win)
+            if p.kind == start_kind and (not frame or p.time <= frame.start_to)
+        ]
         for shape in (IMPULSE, ABC):
-            for chosen in _chains(signed, starts, shape):
+            if frame and (shape.type, direction) not in frame.shapes:
+                continue
+            for chosen in _chains(signed, starts, shape, min_waves):
+                if frame and not all(frame.holds(win[i].price) for i in chosen):
+                    continue
                 count = _evaluate(chosen, signed, win, sign, direction, shape, guides, after)
                 if count is None or len(win) - 1 - chosen[-1] > max_trailing:
                     continue
@@ -77,15 +114,17 @@ def find_counts(
     return ranked[:top]
 
 
-def _chains(signed: list[float], starts: list[int], shape: _Shape) -> Iterator[list[int]]:
-    """Índices de pivotes que pueden ser inicio, 1, 2, ... (2 ondas o más).
+def _chains(
+    signed: list[float], starts: list[int], shape: _Shape, min_waves: int
+) -> Iterator[list[int]]:
+    """Índices de pivotes que pueden ser inicio, 1, 2, ... (`min_waves` ondas o más).
 
     Cada onda va para su lado y el tramo entre sus puntas no tiene pivotes más allá de ellas.
     """
 
     def extend(chosen: list[int]) -> Iterator[list[int]]:
         waves = len(chosen) - 1
-        if waves >= 2:
+        if waves >= min_waves:
             yield chosen
         if waves == len(shape.labels):
             return
@@ -156,6 +195,8 @@ def _evaluate(
         return None
     if waves % 2 == 0 and worst_after < v[-1]:
         return None
+    if waves == 1 and worst_after <= v[0]:
+        return None  # la 2 (o la B) en curso ya pasó el inicio
     if shape is IMPULSE and waves == 3 and worst_after <= v[1]:
         return None  # la 4 en curso ya entró en la 1
     if shape is IMPULSE and waves == 5 and worst_after <= v[0]:
@@ -195,6 +236,14 @@ def _zone_and_invalidation(
     """Zona de Fibonacci de la onda en curso (con signo) y qué punto la invalida y por qué."""
     waves = len(v) - 1
     w1 = v[1] - v[0]
+    if waves == 1:
+        guide = g.wave2 if shape is IMPULSE else g.wave_b
+        zone = fib.retracement(v[0], v[1], guide.low, guide.high)
+        first, second = shape.labels[0], shape.labels[1]
+        label = (
+            f"Fin de la {second}: retroceso de {fib.pct_range(guide.low, guide.high)} de la {first}"
+        )
+        return zone, label, (0, RULE_2 if shape is IMPULSE else RULE_B)
     if shape is ABC:
         if waves == 2:
             zone = fib.projection(v[2], w1, g.wave_c.low, g.wave_c.high)

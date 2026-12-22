@@ -94,3 +94,22 @@ def test_analisis_devuelve_conteos(client, provider):
 def test_analisis_valida_el_multiplicador(client):
     params = {"symbol": "AAPL", "tf": "1D", "atr_mult": 0}
     assert client.get("/api/analysis", params=params).status_code == 422
+
+
+def test_analisis_mtf_devuelve_niveles_y_metodo(client, provider):
+    prices = [100 + i for i in range(20)] + [119 - i for i in range(20)]
+    day = 86_400
+    provider.candles = [candle(ts("2026-10-01 00:00") + i * day, p) for i, p in enumerate(prices)]
+
+    body = client.get("/api/analysis/mtf", params={"symbol": "AAPL", "atr_len": 5}).json()
+
+    assert [s["number"] for s in body["method"]["steps"]] == [1, 2, 3, 4, 5]
+    assert {level["tf"] for level in body["levels"]} <= {"1W", "1D", "4h", "1h", "15m"}
+
+
+def test_en_5m_no_se_cuentan_ondas(client, provider):
+    provider.candles = [candle(ts("2026-12-14 14:30") + i * 300, 100 + i % 7) for i in range(60)]
+    body = client.get("/api/analysis", params={"symbol": "AAPL", "tf": "5m", "atr_len": 5}).json()
+    assert body["counts"] == []
+    assert "5m no se cuentan" in body["note"]
+    assert "high" in body["trigger"]

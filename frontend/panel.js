@@ -1,4 +1,5 @@
-// Panel con los mejores conteos del motor: tocás uno y se dibuja en el gráfico.
+// Panel del costado: el semáforo del método de 5 pasos y los mejores conteos del gráfico.
+// Tocás un conteo y se dibuja.
 const price = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const score = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
@@ -10,12 +11,18 @@ const NAMES = {
   'abc-down': 'ABC bajista',
 };
 const WHERE = {
+  wave_2: 'en la 2',
   wave_3: 'en la 3',
   wave_4: 'en la 4',
   wave_5: 'en la 5',
   after_5: 'terminó la 5',
+  wave_B: 'en la B',
   wave_C: 'en la C',
   after_C: 'terminó la C',
+};
+const SIDES = { long: 'largos', short: 'cortos' };
+const STATUS_HELP = {
+  ok: 'Sí', wait: 'Todavía no', no: 'No', skipped: 'No se mira: cortó antes', pending: 'Pendiente',
 };
 const SCORE_HELP = 'Qué tan cerca caen sus proporciones de las guías de Elliott, de 0 a 1. No es una probabilidad.';
 
@@ -24,6 +31,8 @@ export const countTitle = (c) => `${NAMES[`${c.type}-${c.direction}`]} · ${WHER
 export function createPanel(root, { onSelect }) {
   let counts = [];
   let selected = null;
+  let context = {};
+  let method = null;
 
   root.addEventListener('click', (e) => {
     if (e.target.closest('.panel-head')) {
@@ -42,11 +51,30 @@ export function createPanel(root, { onSelect }) {
       <td><span class="meter" title="${score.format(g.score)}"><span style="width:${Math.round(g.score * 100)}%"></span></span></td></tr>`).join('');
   }
 
+  function renderMethod() {
+    if (!method) return '';
+    const side = method.side ? `solo ${SIDES[method.side]}` : 'no opero';
+    const steps = method.steps.map((s) => `<li class="step ${s.status}" title="${STATUS_HELP[s.status]}">
+      <span class="dot"></span><span class="name">${s.number}. ${s.name}</span>
+      <div class="detail">${s.detail}</div></li>`).join('');
+    return `<section class="method"><h3>Método <span class="side">${side}</span></h3><ol class="steps">${steps}</ol></section>`;
+  }
+
+  // Para 4h, 1h y 15m: en qué onda de la temporalidad de arriba se está contando.
+  function renderContext() {
+    const { parent, parent_tf: tf } = context;
+    return parent ? `<div class="context">Dentro de <b>${countTitle(parent)}</b> de ${tf}</div>` : '';
+  }
+
   function render() {
     const current = counts.find((c) => c.id === selected);
-    const head = `<button class="panel-head" type="button">Conteos${current ? `<span class="summary">${countTitle(current)}</span>` : ''}<span class="chevron">▾</span></button>`;
+    const failed = method?.steps.find((s) => s.status !== 'ok');
+    const summary = failed ? `${failed.number}. ${failed.name}: ${STATUS_HELP[failed.status].toLowerCase()}` : (current ? countTitle(current) : '');
+    const head = `<button class="panel-head" type="button">Análisis<span class="summary">${summary}</span><span class="chevron">▾</span></button>`;
+    const top = `${head}<div class="panel-body">${renderMethod()}<h3>Conteos</h3>${renderContext()}`;
     if (!counts.length) {
-      root.innerHTML = `${head}<p class="empty">Sin conteos que cumplan las reglas con este zigzag. Probá otro multiplicador del ATR.</p>`;
+      const empty = context.note ?? 'Sin conteos que cumplan las reglas con este zigzag. Probá otro multiplicador del ATR.';
+      root.innerHTML = `${top}<p class="empty">${empty}</p></div>`;
       return;
     }
     const items = counts.map((c) => {
@@ -65,16 +93,22 @@ export function createPanel(root, { onSelect }) {
         <div class="row"><span class="name">${countTitle(c)}</span><span class="score" title="${SCORE_HELP}">${score.format(c.score)}</span></div>
         ${lines.join('')}${detail}</button></li>`;
     }).join('');
-    root.innerHTML = `${head}<ol>${items}</ol>`;
+    root.innerHTML = `${top}<ol class="counts">${items}</ol></div>`;
   }
 
   return {
     // Conserva el elegido si sigue en la lista nueva; si no, elige el mejor.
-    setCounts(newCounts) {
+    // `ctx` trae parent, parent_tf, fit y note de /api/analysis.
+    setCounts(newCounts, ctx = {}) {
       counts = newCounts;
+      context = ctx;
       if (!counts.some((c) => c.id === selected)) selected = counts[0]?.id ?? null;
       render();
       return counts.find((c) => c.id === selected) ?? null;
+    },
+    setMethod(newMethod) {
+      method = newMethod;
+      render();
     },
     setVisible(visible) {
       root.hidden = !visible;

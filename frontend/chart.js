@@ -14,6 +14,7 @@ const UP = '#22ab94';
 const DOWN = '#f23645';
 const MA20 = '#2962ff';
 const MA50 = '#ff9800';
+const TRIGGER = '#0097a7';
 const INTRADAY = new Set(['4h', '1h', '15m', '5m']);
 
 const price = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -83,6 +84,7 @@ export function createViewer(container, legend) {
   chart.panes()[1].setStretchFactor(0.22);
   const zigzag = createZigzag(chart, priceFormat);
   const count = createCount(chart, priceFormat);
+  let triggerLines = [];
   let zigzagLabel = '';
 
   function renderLegend(bar, i) {
@@ -107,7 +109,26 @@ export function createViewer(container, legend) {
     renderLegend(ohlc[i], i);
   });
 
+  // En 5m: el último máximo y mínimo menor, que son el gatillo del paso 4. Van en las dos
+  // series de precio porque solo una está visible (velas o bastones).
+  function setTrigger(trigger) {
+    for (const [s, line] of triggerLines) s.removePriceLine(line);
+    triggerLines = [];
+    if (!trigger) return;
+    for (const [pivot, title] of [[trigger.high, 'Máx. menor'], [trigger.low, 'Mín. menor']]) {
+      if (!pivot) continue;
+      for (const s of [series.candles, series.bars]) {
+        const line = s.createPriceLine({
+          price: pivot.price, color: TRIGGER, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title,
+        });
+        triggerLines.push([s, line]);
+      }
+    }
+  }
+
   return {
+    setTrigger,
+
     setData(data, newSymbol, newTf) {
       const sameView = newSymbol === symbol && newTf === tf;
       symbol = newSymbol;
@@ -117,6 +138,7 @@ export function createViewer(container, legend) {
       if (!sameView) {
         zigzag.clear();
         count.setCount(null);
+        setTrigger(null);
       }
       // Los tiempos van tal cual: Lightweight Charts los dibuja en UTC.
       ohlc = data.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
