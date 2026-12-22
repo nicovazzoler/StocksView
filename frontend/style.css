@@ -192,5 +192,30 @@ button.ghost:hover { color: var(--text); }
   .counts-panel .chevron { display: inline; }
   .counts-panel.collapsed .chevron { transform: rotate(-90deg); }
   .counts-panel.collapsed .summary { display: inline; }
-  .counts-panel.collapsed .panel-body { display: none; }
+  .counts-panel.collapsed .panel-body, .counts-panel.collapsed .editor { display: none; }
 }
+
+/* Edición a mano */
+#chart.editing { cursor: crosshair; }
+.badge { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 3px; background: #fff3e0; color: #b26a00; font-size: 11px; font-weight: 600; text-transform: none; letter-spacing: 0; vertical-align: 1px; }
+.counts-panel .meta.broken { color: var(--down); }
+.editor { border-top: 1px solid var(--border); padding: 0 10px 12px; }
+.editor .warning { margin: 4px 0; font-size: 12px; color: var(--down); }
+.editor .hint { margin: 6px 0; font-size: 12px; color: var(--text); }
+.editor .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.editor .actions button, .editor .reset { padding: 4px 8px; border: 1px solid var(--border); border-radius: 4px; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+.editor .actions button:hover:not(:disabled) { background: #f0f3fa; }
+.editor .actions button:disabled { color: var(--muted); cursor: default; }
+.editor .actions .primary { background: var(--accent, #2962ff); border-color: var(--accent, #2962ff); color: #fff; }
+.editor .actions .primary:hover:not(:disabled) { background: #1e53e5; }
+.editor .reset { margin-top: 10px; width: 100%; color: var(--down); }
+.editor .kind { display: flex; margin-top: 6px; }
+.editor .kind button { flex: 1; }
+.editor .zones { margin-top: 10px; font-size: 12px; }
+.editor .zones summary { cursor: pointer; color: var(--muted); }
+.editor .zones table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+.editor .zones td { padding: 2px 0; vertical-align: middle; }
+.editor .zones .of { color: var(--muted); font-size: 11px; }
+.editor .zones tr.changed td:first-child { color: #b26a00; font-weight: 600; }
+.editor .zones input { width: 58px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 3px; font: inherit; font-size: 12px; text-align: right; }
+.editor h3 { margin-left: 0; margin-right: 0; }

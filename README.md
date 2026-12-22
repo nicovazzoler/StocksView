@@ -33,6 +33,8 @@ uv run scripts/probar_yahoo.py
 | `GET /api/candles?symbol=AAPL&tf=1h` | Velas del caché; si están viejas, primero pide a Yahoo. `refresh=true` fuerza el pedido |
 | `GET /api/analysis?symbol=AAPL&tf=1D&atr_mult=2` | Pivotes del zigzag y los 3 mejores conteos de Elliott sobre las mismas velas. De 4h para abajo, solo los que encajan en la onda mayor; en 5m, el último máximo y mínimo menor. `atr_len` (14) y `atr_mult` (2) se pueden cambiar |
 | `GET /api/analysis/mtf?symbol=AAPL&atr_mult=2` | Conteos de 1W a 15m encadenados, el gatillo de 5m y el semáforo del método de 5 pasos |
+| `GET/PUT/DELETE /api/overrides?symbol=AAPL&tf=1D` | Cambios a mano de esa acción y temporalidad: pivotes movidos, conteo elegido y zonas. `DELETE` vuelve al automático |
+| `GET /api/zones` | Porcentajes de zona que usa el motor si no se cambian |
 | `GET /api/symbols` | Lista de símbolos |
 | `POST /api/symbols` | Agrega uno: `{"symbol": "MSFT"}` |
 | `DELETE /api/symbols/{symbol}` | Lo quita de la lista (las velas quedan en la base) |
@@ -99,6 +101,25 @@ da verde corta (rojo = no, amarillo = todavía no).
 5. **Riesgo:** pendiente. El stop, el objetivo y el tamaño se definen con el plan de trading.
 
 Todavía no reconoce la ruptura de un triángulo (llega con los patrones extra de la fase 7).
+
+## Edición a mano
+
+En el panel, la sección **A mano** corrige lo que el motor ve distinto que uno. Se guarda en
+la base por acción y temporalidad, y todo se recalcula (también las temporalidades de abajo y
+el semáforo):
+
+- **Mover pivote:** tocás el pivote y después la vela nueva; toma el máximo o el mínimo de
+  esa vela. No puede pasar a sus vecinos. Tocar la vela original deshace el movimiento.
+- **Marcar conteo:** elegís impulso o ABC y tocás los pivotes en orden, del inicio en
+  adelante (con 2 o más puntos ya se puede guardar: 4 puntos de un impulso es "en la 4"). Sale
+  primero en la lista con la marca "a mano", y si rompe una regla se muestra igual, avisando
+  cuál. Las temporalidades de abajo se encuadran en ese conteo.
+- **Zonas de Fibonacci:** los porcentajes de cada zona. Cambian la zona dibujada y la guía
+  con la que se puntúan los conteos de esa temporalidad.
+- **Volver al automático** borra los cambios de esa temporalidad.
+
+Los pivotes movidos se guardan por la vela del zigzag: si cambiás el ATR × y ese pivote ya no
+existe, el panel avisa que el cambio no se aplica.
 
 ## Job diario
 

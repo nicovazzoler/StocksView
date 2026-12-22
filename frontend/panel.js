@@ -33,10 +33,11 @@ export function createPanel(root, { onSelect }) {
   let selected = null;
   let context = {};
   let method = null;
+  let manualId = null;
 
   root.addEventListener('click', (e) => {
     if (e.target.closest('.panel-head')) {
-      root.classList.toggle('collapsed');
+      root.parentElement.classList.toggle('collapsed');
       return;
     }
     const item = e.target.closest('[data-id]');
@@ -80,6 +81,7 @@ export function createPanel(root, { onSelect }) {
     const items = counts.map((c) => {
       const active = c.id === selected;
       const lines = [
+        c.manual && !c.rules_ok ? `<div class="meta broken">Rompe una regla: ${c.broken_rule}.</div>` : '',
         c.zone ? `<div class="meta"><span class="key">Zona</span> ${price.format(c.zone.low)} – ${price.format(c.zone.high)}</div>` : '',
         c.invalidation
           ? `<div class="meta"><span class="key">Invalida</span> <span class="invalid">${price.format(c.invalidation.price)}</span></div>`
@@ -90,18 +92,22 @@ export function createPanel(root, { onSelect }) {
         ${c.invalidation ? `<div class="note">Si cruza ${price.format(c.invalidation.price)}: ${c.invalidation.rule}.</div>` : ''}
         <table class="guides">${guideRows(c)}</table>` : '';
       return `<li><button type="button" data-id="${c.id}" class="${active ? 'active' : ''}">
-        <div class="row"><span class="name">${countTitle(c)}</span><span class="score" title="${SCORE_HELP}">${score.format(c.score)}</span></div>
+        <div class="row"><span class="name">${countTitle(c)}${c.manual ? ' <span class="badge">a mano</span>' : ''}</span><span class="score" title="${SCORE_HELP}">${score.format(c.score)}</span></div>
         ${lines.join('')}${detail}</button></li>`;
     }).join('');
     root.innerHTML = `${top}<ol class="counts">${items}</ol></div>`;
   }
 
   return {
-    // Conserva el elegido si sigue en la lista nueva; si no, elige el mejor.
+    // Conserva el elegido si sigue en la lista nueva; si no, elige el mejor. Un conteo
+    // recién marcado a mano se elige solo.
     // `ctx` trae parent, parent_tf, fit y note de /api/analysis.
     setCounts(newCounts, ctx = {}) {
       counts = newCounts;
       context = ctx;
+      const manual = counts.find((c) => c.manual);
+      if (manual && manual.id !== manualId) selected = manual.id;
+      manualId = manual?.id ?? null;
       if (!counts.some((c) => c.id === selected)) selected = counts[0]?.id ?? null;
       render();
       return counts.find((c) => c.id === selected) ?? null;
@@ -111,7 +117,7 @@ export function createPanel(root, { onSelect }) {
       render();
     },
     setVisible(visible) {
-      root.hidden = !visible;
+      root.parentElement.hidden = !visible;
     },
   };
 }

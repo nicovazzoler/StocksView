@@ -7,6 +7,7 @@ import {
   LineSeries,
   LineStyle,
   createChart,
+  createSeriesMarkers,
 } from './vendor/lightweight-charts.standalone.production.mjs';
 import { createCount, createZigzag } from './overlays.js';
 
@@ -15,6 +16,9 @@ const DOWN = '#f23645';
 const MA20 = '#2962ff';
 const MA50 = '#ff9800';
 const TRIGGER = '#0097a7';
+const MARK = '#f5a623';
+// A cuántos píxeles de un pivote cuenta un toque como "sobre el pivote".
+const HIT_PX = 14;
 const INTRADAY = new Set(['4h', '1h', '15m', '5m']);
 
 const price = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -86,6 +90,35 @@ export function createViewer(container, legend) {
   const count = createCount(chart, priceFormat);
   let triggerLines = [];
   let zigzagLabel = '';
+  let pivots = [];
+  const markers = [createSeriesMarkers(series.candles, []), createSeriesMarkers(series.bars, [])];
+  let clickHandler = null;
+
+  function nearestPivot(point) {
+    let best = null;
+    let bestDist = HIT_PX;
+    for (const p of pivots) {
+      const x = chart.timeScale().timeToCoordinate(p.time);
+      const y = series.candles.priceToCoordinate(p.price);
+      if (x == null || y == null) continue;
+      const dist = Math.hypot(x - point.x, y - point.y);
+      if (dist < bestDist) { best = p; bestDist = dist; }
+    }
+    return best;
+  }
+
+  // Toques sobre el gráfico con eventos del navegador y no con subscribeClick: la librería
+  // descarta un segundo clic en otro lugar dentro de medio segundo (lo toma como arrastre).
+  let down = null;
+  container.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+  container.addEventListener('pointerup', (e) => {
+    if (!clickHandler || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+    const rect = container.getBoundingClientRect();
+    const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    if (point.y > chart.panes()[0].getHeight()) return; // el volumen no se edita
+    const time = chart.timeScale().coordinateToTime(point.x);
+    clickHandler({ time: time ?? null, pivot: nearestPivot(point) });
+  });
 
   function renderLegend(bar, i) {
     if (!bar) { legend.innerHTML = ''; return; }
@@ -139,6 +172,7 @@ export function createViewer(container, legend) {
         zigzag.clear();
         count.setCount(null);
         setTrigger(null);
+        pivots = [];
       }
       // Los tiempos van tal cual: Lightweight Charts los dibuja en UTC.
       ohlc = data.map((c) => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
@@ -161,7 +195,8 @@ export function createViewer(container, legend) {
       renderLegend(ohlc.at(-1), ohlc.length - 1);
     },
 
-    setPivots(pivots, label) {
+    setPivots(newPivots, label) {
+      pivots = newPivots;
       zigzag.setPivots(pivots);
       zigzagLabel = label;
       renderLegend(ohlc.at(-1), ohlc.length - 1);
@@ -180,6 +215,28 @@ export function createViewer(container, legend) {
     setCountVisible(visible) {
       count.setVisible(visible);
       if (!visible) count.setCount(null);
+    },
+
+    onClick(handler) {
+      clickHandler = handler;
+    },
+
+    // En modo edición el cursor pasa a cruz y no se arrastra el gráfico con un toque corto.
+    setEditing(editing) {
+      container.classList.toggle('editing', editing);
+    },
+
+    // Pivotes elegidos mientras se edita: un círculo con su etiqueta arriba o abajo de la vela.
+    setMarks(points) {
+      const list = points.map((p) => ({
+        time: p.time,
+        position: p.kind === 'high' ? 'aboveBar' : 'belowBar',
+        shape: 'circle',
+        color: MARK,
+        text: p.text,
+        size: 1.2,
+      }));
+      for (const m of markers) m.setMarkers(list);
     },
 
     setStyle(newStyle) {

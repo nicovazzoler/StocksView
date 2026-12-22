@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.data.provider import Split
-from app.models import Candle, Timeframe
+from app.models import Candle, Override, Timeframe
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS candles (
@@ -38,6 +38,14 @@ CREATE INDEX IF NOT EXISTS fetch_log_symbol_tf ON fetch_log (symbol, tf, request
 CREATE TABLE IF NOT EXISTS symbols (
     symbol TEXT PRIMARY KEY,
     added_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS overrides (
+    symbol TEXT NOT NULL,
+    tf TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (symbol, tf)
 );
 
 CREATE TABLE IF NOT EXISTS splits (
@@ -200,3 +208,23 @@ class CandleCache:
     def remove_symbol(self, symbol: str) -> None:
         with self._connect() as db:
             db.execute("DELETE FROM symbols WHERE symbol = ?", (symbol,))
+
+    def override(self, symbol: str, tf: Timeframe) -> Override | None:
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT data FROM overrides WHERE symbol = ? AND tf = ?", (symbol, tf.value)
+            ).fetchone()
+        return Override.model_validate_json(row[0]) if row else None
+
+    def save_override(self, symbol: str, tf: Timeframe, override: Override, now: int) -> None:
+        with self._connect() as db:
+            db.execute(
+                "INSERT INTO overrides (symbol, tf, data, updated_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT (symbol, tf) DO UPDATE SET data = excluded.data, "
+                "updated_at = excluded.updated_at",
+                (symbol, tf.value, override.model_dump_json(), now),
+            )
+
+    def delete_override(self, symbol: str, tf: Timeframe) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM overrides WHERE symbol = ? AND tf = ?", (symbol, tf.value))

@@ -13,10 +13,6 @@ from app.engine.rules import RULE_2, RULE_4, RULE_B, broken_abc_rule, broken_imp
 from app.engine.scoring import score_abc, score_impulse
 from app.models import Candle, Count, Invalidation, Pivot, Wave, Zone
 
-# Retroceso esperado después de un impulso completo, y el largo típico de la 3.
-CORRECTION_ZONE = (0.382, 0.618)
-WAVE3_ZONE = (1.618, 2.618)
-
 
 @dataclass(frozen=True)
 class _Shape:
@@ -201,9 +197,49 @@ def _evaluate(
         return None  # la 4 en curso ya entró en la 1
     if shape is IMPULSE and waves == 5 and worst_after <= v[0]:
         return None  # la corrección borró todo el impulso: es otra estructura
+    return _build([win[i] for i in chosen], v, sign, direction, shape, guides)
 
+
+def manual_count(
+    pivots: Sequence[Pivot], kind: Literal["impulse", "abc"], guides: WaveGuides | None = None
+) -> Count:
+    """El conteo que se eligió a mano, con estos pivotes en orden (del inicio al último).
+
+    No pasa por el filtro: si rompe una regla vuelve igual, con rules_ok=False y la regla.
+    La dirección sale del primer punto: si arranca en un mínimo, es alcista.
+    """
+    guides = guides or WaveGuides()
+    shape = IMPULSE if kind == "impulse" else ABC
+    points = list(pivots)[: len(shape.labels) + 1]
+    sign = 1 if points[0].kind == "low" else -1
+    v = [sign * p.price for p in points]
+    broken = None
+    for i, (a, b) in enumerate(zip(v, v[1:], strict=False)):
+        if (b > a) != (i % 2 == 0):
+            broken = f"la {shape.labels[i]} va para el lado equivocado"
+            break
+    broken = broken or shape.broken_rule(v)
+    count = _build(points, v, sign, "up" if sign == 1 else "down", shape, guides)
+    return count.model_copy(
+        update={
+            "id": f"manual-{count.id}",
+            "manual": True,
+            "rules_ok": broken is None,
+            "broken_rule": broken,
+        }
+    )
+
+
+def _build(
+    points: list[Pivot],
+    v: list[float],
+    sign: int,
+    direction: str,
+    shape: _Shape,
+    guides: WaveGuides,
+) -> Count:
     score, guide_scores = shape.score(v, guides)
-    points = [win[i] for i in chosen]
+    waves = len(v) - 1
     current = shape.current[waves]
     zone_range, zone_label, invalidation = _zone_and_invalidation(shape, v, guides)
     zone = None
@@ -251,8 +287,8 @@ def _zone_and_invalidation(
             return zone, label, (0, RULE_B)
         return None, "", None
     if waves == 2:
-        zone = fib.projection(v[2], w1, *WAVE3_ZONE)
-        return zone, f"Fin de la 3: {fib.pct_range(*WAVE3_ZONE)} de la 1", (0, RULE_2)
+        zone = fib.projection(v[2], w1, *g.wave3_zone)
+        return zone, f"Fin de la 3: {fib.pct_range(*g.wave3_zone)} de la 1", (0, RULE_2)
     if waves == 3:
         zone = fib.retracement(v[2], v[3], g.wave4.low, g.wave4.high)
         label = f"Fin de la 4: retroceso de {fib.pct_range(g.wave4.low, g.wave4.high)} de la 3"
@@ -261,6 +297,6 @@ def _zone_and_invalidation(
         zone = fib.projection(v[4], w1, g.wave5.low, g.wave5.high)
         label = f"Fin de la 5: {fib.pct_range(g.wave5.low, g.wave5.high)} de la 1"
         return zone, label, (1, RULE_4)
-    zone = fib.retracement(v[0], v[5], *CORRECTION_ZONE)
-    label = f"Corrección: retroceso de {fib.pct_range(*CORRECTION_ZONE)} del impulso"
+    zone = fib.retracement(v[0], v[5], *g.correction_zone)
+    label = f"Corrección: retroceso de {fib.pct_range(*g.correction_zone)} del impulso"
     return zone, label, None

@@ -7,9 +7,10 @@ el de 1h. En 5m no se cuentan ondas: solo se marcan el último máximo y mínimo
 from collections.abc import Mapping, Sequence
 
 from app.config import WaveGuides
-from app.engine.waves import Frame, find_counts
+from app.engine.edits import apply_moves, guides_with, manual_points
+from app.engine.waves import Frame, find_counts, manual_count
 from app.engine.zigzag import zigzag
-from app.models import Candle, Count, Level, Pivot, Timeframe, Trigger
+from app.models import Candle, Count, Level, Override, Pivot, Timeframe, Trigger
 
 TF = Timeframe
 CHAIN = (TF.W1, TF.D1, TF.H4, TF.H1, TF.M15)
@@ -85,21 +86,49 @@ def top_down(
     atr_len: int = 14,
     atr_mult: float = 2.0,
     guides: WaveGuides | None = None,
+    overrides: Mapping[Timeframe, Override] | None = None,
 ) -> dict[Timeframe, tuple[list[Pivot], Level]]:
-    """Pivotes y nivel de cada temporalidad de CHAIN que venga en `series`, de mayor a menor."""
+    """Pivotes y nivel de cada temporalidad de CHAIN que venga en `series`, de mayor a menor.
+
+    Los cambios a mano de una temporalidad se aplican antes de encuadrar la de abajo: un
+    conteo elegido a mano pasa a ser la onda mayor de la siguiente.
+    """
+    guides = guides or WaveGuides()
+    overrides = overrides or {}
     out: dict[Timeframe, tuple[list[Pivot], Level]] = {}
     for tf in CHAIN:
         if tf not in series:
             continue
         candles = series[tf]
-        pivots = zigzag(candles, atr_len, atr_mult)
+        override = overrides.get(tf) or Override()
+        pivots, notes = apply_moves(candles, zigzag(candles, atr_len, atr_mult), override.moves)
+        tf_guides = guides_with(guides, override.zones)
         parent_tf = PARENT.get(tf)
         if parent_tf is None:
-            out[tf] = pivots, Level(tf=tf, counts=find_counts(candles, pivots, guides))
-            continue
-        parent_level = out[parent_tf][1] if parent_tf in out else None
-        out[tf] = pivots, _framed_level(tf, candles, pivots, parent_tf, parent_level, guides)
+            level = Level(tf=tf, counts=find_counts(candles, pivots, tf_guides))
+        else:
+            parent_level = out[parent_tf][1] if parent_tf in out else None
+            level = _framed_level(tf, candles, pivots, parent_tf, parent_level, tf_guides)
+        out[tf] = pivots, _with_manual(level, pivots, override, tf_guides, notes)
     return out
+
+
+def _with_manual(
+    level: Level, pivots: list[Pivot], override: Override, guides: WaveGuides, notes: list[str]
+) -> Level:
+    """Pone primero el conteo elegido a mano, si sus pivotes siguen en el zigzag."""
+    notes = list(notes)
+    if override.count is None:
+        return level.model_copy(update={"edit_notes": notes})
+    points = manual_points(pivots, override.count, override.moves)
+    if points is None:
+        notes.append("El conteo a mano usa un pivote que no está en este zigzag.")
+        return level.model_copy(update={"edit_notes": notes})
+    manual = manual_count(points, override.count.type, guides)
+    rest = [c for c in level.counts if c.waves != manual.waves][:2]
+    return level.model_copy(
+        update={"counts": [manual, *rest], "fit": "manual", "note": None, "edit_notes": notes}
+    )
 
 
 def _framed_level(

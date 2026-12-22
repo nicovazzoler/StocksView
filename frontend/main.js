@@ -1,5 +1,6 @@
 // Pantalla del visor: elige acción, temporalidad y estilo, y pide las velas a la API.
 import { createViewer } from './chart.js';
+import { createEditor } from './editor.js';
 import { createPanel } from './panel.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,13 @@ const state = {
 };
 const viewer = createViewer($('chart'), $('legend'));
 const panel = createPanel($('counts'), { onSelect: (count) => viewer.setCount(count) });
+const editor = createEditor($('editor'), {
+  api,
+  viewer,
+  setStatus,
+  onSaved: () => { loadAnalysis(); loadMethod(); },
+});
+viewer.onClick(editor.onChartClick);
 // Todas las horas en UTC, igual que el gráfico.
 const clock = new Intl.DateTimeFormat('es-AR', {
   timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -92,6 +100,7 @@ async function loadAnalysis() {
     viewer.setTrigger(data.trigger);
     const chosen = panel.setCounts(data.counts, data);
     if (state.counts) viewer.setCount(chosen);
+    editor.setAnalysis(data);
   } catch (err) {
     if (id === analysisId) setStatus(`<span class="warning">Análisis: ${err.message}</span>`);
   }
@@ -208,6 +217,7 @@ viewer.setZigzagVisible(state.zigzag, zigzagLabel());
 viewer.setCountVisible(state.counts);
 panel.setVisible(state.counts);
 // En pantallas chicas el panel arranca cerrado para no tapar las velas.
-if (matchMedia('(max-width: 600px)').matches) $('counts').classList.add('collapsed');
+if (matchMedia('(max-width: 600px)').matches) $('side').classList.add('collapsed');
 renderSymbols(await api('/symbols'));
+editor.loadDefaults();
 load();
