@@ -237,3 +237,11 @@ def test_si_yahoo_no_trae_acciones_da_502(client, lists_source):
     lists_source.screen = lambda region, size, offset=0: []
     assert client.post("/api/lists/jp").status_code == 502
     assert all(g["id"] != "jp" for g in client.get("/api/symbols").json())
+
+
+def test_las_respuestas_grandes_van_comprimidas(client, provider):
+    provider.candles = [
+        candle(ts("2026-12-14 15:00") + i * 300, price=100 + i % 7) for i in range(50)
+    ]
+    r = client.get("/api/candles?symbol=AAPL&tf=5m", headers={"Accept-Encoding": "gzip"})
+    assert r.headers["content-encoding"] == "gzip"
