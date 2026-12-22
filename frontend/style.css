@@ -219,3 +219,14 @@ button.ghost:hover { color: var(--text); }
 .editor .zones tr.changed td:first-child { color: #b26a00; font-weight: 600; }
 .editor .zones input { width: 58px; padding: 2px 4px; border: 1px solid var(--border); border-radius: 3px; font: inherit; font-size: 12px; text-align: right; }
 .editor h3 { margin-left: 0; margin-right: 0; }
+
+/* Resumen de dónde estoy parado */
+.summary-box { margin: 10px 10px 4px; padding: 8px 10px; border-radius: 6px; background: #f5f7fb; font-size: 12px; line-height: 17px; }
+.summary-box .headline { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+.summary-box ul { margin: 0 0 6px; padding-left: 14px; }
+.summary-box li + li { margin-top: 2px; }
+.summary-box .distances { color: var(--muted); }
+.summary-box .next { margin: 6px 0 0; }
+.summary-box .key { color: var(--muted); font-weight: 600; margin-right: 4px; }
+.summary-box .doubts-title { margin: 6px 0 2px; color: var(--muted); font-weight: 600; }
+.summary-box .doubts { color: #b26a00; margin-bottom: 0; }

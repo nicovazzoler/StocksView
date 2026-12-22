@@ -168,6 +168,18 @@ class Step(BaseModel):
 class Method(BaseModel):
     side: Literal["long", "short"] | None
     steps: list[Step]
+    # La corrección de mayor grado que encontró el paso 2: la que mide el paso 3.
+    setup: Count | None = None
+
+
+class Summary(BaseModel):
+    """Dónde estoy parado, en castellano y armado con reglas."""
+
+    headline: str
+    chain: list[str]
+    distances: list[str]
+    next: str
+    doubts: list[str]
 
 
 ZoneKey = Literal["wave2", "wave3_zone", "wave4", "wave5", "correction_zone", "wave_b", "wave_c"]

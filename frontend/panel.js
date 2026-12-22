@@ -33,6 +33,7 @@ export function createPanel(root, { onSelect }) {
   let selected = null;
   let context = {};
   let method = null;
+  let summary = null;
   let manualId = null;
 
   root.addEventListener('click', (e) => {
@@ -50,6 +51,19 @@ export function createPanel(root, { onSelect }) {
   function guideRows(c) {
     return c.guides.map((g) => `<tr><td>${g.name}</td><td>${percent.format(g.ratio)}</td><td class="ideal">${g.ideal}</td>
       <td><span class="meter" title="${score.format(g.score)}"><span style="width:${Math.round(g.score * 100)}%"></span></span></td></tr>`).join('');
+  }
+
+  // Dónde estoy parado: la cadena, las distancias, qué falta y otras lecturas posibles.
+  function renderSummary() {
+    if (!summary) return '';
+    const list = (items, cls) => (items.length ? `<ul class="${cls}">${items.map((t) => `<li>${t}</li>`).join('')}</ul>` : '');
+    return `<section class="summary-box">
+      <p class="headline">${summary.headline}</p>
+      ${list(summary.chain, 'chain')}
+      ${list(summary.distances, 'distances')}
+      <p class="next"><span class="key">Qué falta</span> ${summary.next}</p>
+      ${summary.doubts.length ? `<p class="doubts-title">Otras lecturas</p>${list(summary.doubts, 'doubts')}` : ''}
+    </section>`;
   }
 
   function renderMethod() {
@@ -72,7 +86,7 @@ export function createPanel(root, { onSelect }) {
     const failed = method?.steps.find((s) => s.status !== 'ok');
     const summary = failed ? `${failed.number}. ${failed.name}: ${STATUS_HELP[failed.status].toLowerCase()}` : (current ? countTitle(current) : '');
     const head = `<button class="panel-head" type="button">Análisis<span class="summary">${summary}</span><span class="chevron">▾</span></button>`;
-    const top = `${head}<div class="panel-body">${renderMethod()}<h3>Conteos</h3>${renderContext()}`;
+    const top = `${head}<div class="panel-body">${renderSummary()}${renderMethod()}<h3>Conteos</h3>${renderContext()}`;
     if (!counts.length) {
       const empty = context.note ?? 'Sin conteos que cumplan las reglas con este zigzag. Probá otro multiplicador del ATR.';
       root.innerHTML = `${top}<p class="empty">${empty}</p></div>`;
@@ -112,8 +126,9 @@ export function createPanel(root, { onSelect }) {
       render();
       return counts.find((c) => c.id === selected) ?? null;
     },
-    setMethod(newMethod) {
+    setMethod(newMethod, newSummary = null) {
       method = newMethod;
+      summary = newSummary;
       render();
     },
     setVisible(visible) {

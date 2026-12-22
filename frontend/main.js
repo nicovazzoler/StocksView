@@ -118,7 +118,7 @@ async function loadMethod() {
     const params = new URLSearchParams({ symbol, atr_mult: atrMult });
     const data = await api(`/analysis/mtf?${params}`);
     if (id !== methodId || symbol !== state.symbol) return;
-    panel.setMethod(data.method);
+    panel.setMethod(data.method, data.summary);
   } catch (err) {
     if (id === methodId) setStatus(`<span class="warning">Método: ${err.message}</span>`);
   }

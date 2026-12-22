@@ -7,7 +7,7 @@ from app.api.common import clean_symbol, get_service
 from app.config import settings
 from app.data.provider import ProviderError
 from app.data.service import CandleService
-from app.engine import method
+from app.engine import method, summary
 from app.engine.edits import GUIDE_ZONES, TUPLE_ZONES, apply_moves
 from app.engine.mtf import CHAIN, minor_levels, top_down
 from app.engine.zigzag import zigzag
@@ -19,6 +19,7 @@ from app.models import (
     Method,
     Override,
     Pivot,
+    Summary,
     Timeframe,
     Trigger,
     ZoneRange,
@@ -59,6 +60,7 @@ class MtfResponse(BaseModel):
     levels: list[Level]
     trigger: Trigger | None
     method: Method
+    summary: Summary
 
 
 def load(
@@ -148,13 +150,15 @@ def get_mtf(
     levels = {tf: level for tf, (_, level) in chain.items()}
     trigger = minor_levels(series[TF.M5], atr_len, atr_mult) if TF.M5 in series else None
     price = trigger.close if trigger else (series[TF.M15][-1].close if series.get(TF.M15) else None)
+    result = method.evaluate(levels, trigger, price, settings.wave_guides)
     return MtfResponse(
         symbol=symbol,
         atr_len=atr_len,
         atr_mult=atr_mult,
         levels=list(levels.values()),
         trigger=trigger,
-        method=method.evaluate(levels, trigger, price, settings.wave_guides),
+        method=result,
+        summary=summary.build(levels, result, trigger, price),
     )
 
 
