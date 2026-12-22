@@ -6,6 +6,7 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api import analysis, candles, health, lists
@@ -43,6 +44,8 @@ def create_app(
         yield
 
     app = FastAPI(title="StocksView", lifespan=lifespan)
+    # Las velas de 1D son ~700 KB de JSON; comprimidas, ~135 KB.
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.state.service = service or build_service()
     app.state.lists_source = lists_source or YahooLists()
     app.include_router(health.router, prefix="/api")
