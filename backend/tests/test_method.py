@@ -115,4 +115,4 @@ def test_si_abajo_no_encaja_corta_en_el_paso_2():
         tf=TF.H4, counts=[], fit="none", note="No encaja: nada entra en la 3 de 1D."
     )
     step = method.evaluate(chain, None, None).steps[1]
-    assert step.status == "no" and "No encaja" in step.detail
+    assert step.status == "no" and "no encaja" in step.detail

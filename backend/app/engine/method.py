@@ -72,7 +72,7 @@ def evaluate(
         Step(number=i + 1, name=name, status=status, detail=detail)
         for i, (name, (status, detail)) in enumerate(zip(NAMES, results, strict=True))
     ]
-    return Method(side=side, steps=steps)
+    return Method(side=side, steps=steps, setup=setup)
 
 
 def trend(daily: Level | None) -> tuple[str, str, str | None]:
@@ -117,9 +117,9 @@ def where(levels: Mapping[Timeframe, Level], side: str | None) -> tuple[str, str
         if level is None:
             return "no", f"No hay velas de {tf}.", setup
         if level.fit == "early":
-            return "wait", f"{tf}: {level.note}", setup
+            return "wait", f"{tf}: {_lower(level.note or '')}", setup
         if level.fit == "none" or not level.counts:
-            return "no", f"{tf}: {level.note or 'no se puede contar.'}", setup
+            return "no", f"{tf}: {_lower(level.note or 'no se puede contar.')}", setup
         count = level.counts[0]
         deepest = tf is TF.M15
         with_side = (count.direction == "up") == (side == "long")
@@ -193,3 +193,7 @@ def trigger_check(trigger: Trigger | None, side: str | None) -> tuple[str, str]:
     if broken:
         return "ok", f"Rompió el {name} de {money(level.price)}."
     return "wait", f"Falta que rompa el {name} de {money(level.price)}."
+
+
+def _lower(text: str) -> str:
+    return text[:1].lower() + text[1:]

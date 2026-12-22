@@ -32,7 +32,7 @@ uv run scripts/probar_yahoo.py
 | `GET /api/health` | Responde `{"status": "ok"}` |
 | `GET /api/candles?symbol=AAPL&tf=1h` | Velas del caché; si están viejas, primero pide a Yahoo. `refresh=true` fuerza el pedido |
 | `GET /api/analysis?symbol=AAPL&tf=1D&atr_mult=2` | Pivotes del zigzag y los 3 mejores conteos de Elliott sobre las mismas velas. De 4h para abajo, solo los que encajan en la onda mayor; en 5m, el último máximo y mínimo menor. `atr_len` (14) y `atr_mult` (2) se pueden cambiar |
-| `GET /api/analysis/mtf?symbol=AAPL&atr_mult=2` | Conteos de 1W a 15m encadenados, el gatillo de 5m y el semáforo del método de 5 pasos |
+| `GET /api/analysis/mtf?symbol=AAPL&atr_mult=2` | Conteos de 1W a 15m encadenados, el gatillo de 5m, el semáforo del método de 5 pasos y el resumen |
 | `GET/PUT/DELETE /api/overrides?symbol=AAPL&tf=1D` | Cambios a mano de esa acción y temporalidad: pivotes movidos, conteo elegido y zonas. `DELETE` vuelve al automático |
 | `GET /api/zones` | Porcentajes de zona que usa el motor si no se cambian |
 | `GET /api/symbols` | Lista de símbolos |
@@ -101,6 +101,19 @@ da verde corta (rojo = no, amarillo = todavía no).
 5. **Riesgo:** pendiente. El stop, el objetivo y el tamaño se definen con el plan de trading.
 
 Todavía no reconoce la ruptura de un triángulo (llega con los patrones extra de la fase 7).
+
+## Resumen
+
+Arriba del semáforo, un recuadro junta todo en castellano (armado con reglas, sin IA):
+
+- **La cadena:** qué conteo manda en cada temporalidad, de 1W a 15m, y en qué onda de la
+  mayor está.
+- **Distancias:** cuánto le falta al precio para llegar a la zona de la corrección que mide
+  el paso 3, y a qué % están las invalidaciones de las dos temporalidades más chicas.
+- **Qué falta:** lo que tendría que pasar para que el semáforo avance (que termine una onda,
+  que el precio llegue a la zona, que 5m rompa tal nivel).
+- **Otras lecturas:** si en una temporalidad el segundo conteo puntúa casi igual que el
+  primero (menos de 0,05 de diferencia), lo avisa.
 
 ## Edición a mano
 
