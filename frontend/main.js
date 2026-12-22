@@ -25,6 +25,8 @@ const AUTO_REFRESH_MS = 60_000;
 let autoTimer = null;
 let requestId = 0;
 let analysisId = 0;
+let methodId = 0;
+let methodSymbol = null;
 let multTimer = null;
 
 async function api(path, options) {
@@ -69,6 +71,7 @@ async function load({ refresh = false } = {}) {
     setStatus(parts.join(' · ') + warning);
     scheduleAuto(data.market_open);
     loadAnalysis();
+    loadMethod();
   } catch (err) {
     if (id === requestId) setStatus(`<span class="warning">${err.message}</span>`);
   }
@@ -86,10 +89,29 @@ async function loadAnalysis() {
     const data = await api(`/analysis?${params}`);
     if (id !== analysisId || symbol !== state.symbol || tf !== state.tf) return;
     viewer.setPivots(data.pivots, zigzagLabel());
-    const chosen = panel.setCounts(data.counts);
+    viewer.setTrigger(data.trigger);
+    const chosen = panel.setCounts(data.counts, data);
     if (state.counts) viewer.setCount(chosen);
   } catch (err) {
     if (id === analysisId) setStatus(`<span class="warning">Análisis: ${err.message}</span>`);
+  }
+}
+
+// El semáforo mira todas las temporalidades: no depende de la que está en pantalla.
+async function loadMethod() {
+  if (!state.counts) return;
+  const id = ++methodId;
+  const { symbol, atrMult } = state;
+  // El semáforo de otra acción no sirve mientras llega el nuevo.
+  if (symbol !== methodSymbol) panel.setMethod(null);
+  methodSymbol = symbol;
+  try {
+    const params = new URLSearchParams({ symbol, atr_mult: atrMult });
+    const data = await api(`/analysis/mtf?${params}`);
+    if (id !== methodId || symbol !== state.symbol) return;
+    panel.setMethod(data.method);
+  } catch (err) {
+    if (id === methodId) setStatus(`<span class="warning">Método: ${err.message}</span>`);
   }
 }
 
@@ -136,6 +158,7 @@ $('counts-on').addEventListener('change', (e) => {
   viewer.setCountVisible(state.counts);
   panel.setVisible(state.counts);
   loadAnalysis();
+  loadMethod();
 });
 
 // Espera a que se deje de tocar el número para no pedir un análisis por cada flechita.
@@ -145,7 +168,7 @@ $('zz-mult').addEventListener('input', (e) => {
   state.atrMult = mult;
   localStorage.setItem('atrMult', mult);
   clearTimeout(multTimer);
-  multTimer = setTimeout(loadAnalysis, 250);
+  multTimer = setTimeout(() => { loadAnalysis(); loadMethod(); }, 250);
 });
 
 $('add-symbol').addEventListener('submit', async (e) => {

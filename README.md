@@ -31,7 +31,8 @@ uv run scripts/probar_yahoo.py
 |---|---|
 | `GET /api/health` | Responde `{"status": "ok"}` |
 | `GET /api/candles?symbol=AAPL&tf=1h` | Velas del caché; si están viejas, primero pide a Yahoo. `refresh=true` fuerza el pedido |
-| `GET /api/analysis?symbol=AAPL&tf=1D&atr_mult=2` | Pivotes del zigzag y los 3 mejores conteos de Elliott sobre las mismas velas. `atr_len` (14) y `atr_mult` (2) se pueden cambiar |
+| `GET /api/analysis?symbol=AAPL&tf=1D&atr_mult=2` | Pivotes del zigzag y los 3 mejores conteos de Elliott sobre las mismas velas. De 4h para abajo, solo los que encajan en la onda mayor; en 5m, el último máximo y mínimo menor. `atr_len` (14) y `atr_mult` (2) se pueden cambiar |
+| `GET /api/analysis/mtf?symbol=AAPL&atr_mult=2` | Conteos de 1W a 15m encadenados, el gatillo de 5m y el semáforo del método de 5 pasos |
 | `GET /api/symbols` | Lista de símbolos |
 | `POST /api/symbols` | Agrega uno: `{"symbol": "MSFT"}` |
 | `DELETE /api/symbols/{symbol}` | Lo quita de la lista (las velas quedan en la base) |
@@ -68,6 +69,36 @@ de su tramo, así una onda puede tener adentro sus pivotes menores.
 
 En el visor, el panel de la derecha muestra los 3 mejores. Tocás uno y se dibujan sus
 etiquetas, la zona sombreada y la línea de invalidación.
+
+## De arriba hacia abajo
+
+1W y 1D se cuentan solos. 4h se cuenta adentro de la onda en curso del mejor conteo de 1D,
+1h adentro de la de 4h y 15m adentro de la de 1h:
+
+- El conteo chico arranca en el pivote donde empezó la onda mayor (con 3 velas de margen).
+- Tiene la forma que esa onda pide: en una 3, una 5 o una C, un impulso a favor; en una 2,
+  una 4, una B o después de una 5, un ABC en contra; después de una C, un impulso que retoma.
+- No pasa los límites de la onda mayor: el punto de arranque y, en una 4, el final de la 1.
+
+Si nada encaja, la temporalidad dice "no encaja" y las de abajo quedan sin onda mayor. Si la
+onda mayor recién empieza y abajo todavía no hay pivotes, dice "recién empieza". En 5m no se
+cuentan ondas: se marcan el último máximo y mínimo menor, que son el gatillo del paso 4.
+
+## Método de 5 pasos
+
+El panel muestra un semáforo con los pasos del plan de trading, en orden: el primero que no
+da verde corta (rojo = no, amarillo = todavía no).
+
+1. **Tendencia (1D):** un impulso alcista habilita largos y uno bajista, cortos. Un ABC
+   corrige la tendencia de fondo, que va para el otro lado. Terminada la 5, no se opera.
+2. **Dónde estoy (15m):** baja de 1D a 15m buscando el final de una corrección en contra. En
+   plena 3 o 5 de 15m, "llegué tarde". Si algo no encaja, corta acá.
+3. **Zona de Fibonacci:** el precio tiene que estar en la zona de la corrección de mayor grado
+   que encontró el paso 2 (o, si la C ya terminó, la C tiene que medir 100–161,8% de la A).
+4. **Gatillo (5m):** romper el último máximo menor (largos) o mínimo menor (cortos).
+5. **Riesgo:** pendiente. El stop, el objetivo y el tamaño se definen con el plan de trading.
+
+Todavía no reconoce la ruptura de un triángulo (llega con los patrones extra de la fase 7).
 
 ## Job diario
 

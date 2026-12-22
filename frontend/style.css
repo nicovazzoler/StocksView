@@ -132,9 +132,24 @@ button.ghost:hover { color: var(--text); }
 }
 .counts-panel .summary { display: none; font-weight: 400; color: #d81b60; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .counts-panel .chevron { display: none; margin-left: auto; color: var(--muted); }
+.counts-panel h3 { margin: 10px 10px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.counts-panel h3 .side { margin-left: 6px; color: var(--text); text-transform: none; letter-spacing: 0; }
+.counts-panel .context { margin: 0 10px 6px; color: var(--muted); font-size: 12px; }
+.counts-panel .context b { color: var(--text); font-weight: 600; }
 .counts-panel ol { list-style: none; margin: 0; padding: 0 6px 6px; }
 .counts-panel li + li { margin-top: 4px; }
-.counts-panel li > button {
+.counts-panel .steps { padding: 0 10px 4px; }
+.counts-panel .step { display: grid; grid-template-columns: 14px 1fr; column-gap: 6px; align-items: baseline; }
+.counts-panel .step + .step { margin-top: 6px; }
+.counts-panel .step .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border); transform: translateY(1px); }
+.counts-panel .step .name { font-weight: 600; }
+.counts-panel .step .detail { grid-column: 2; color: var(--muted); font-size: 12px; line-height: 16px; }
+.counts-panel .step.ok .dot { background: var(--up); }
+.counts-panel .step.wait .dot { background: #f5a623; }
+.counts-panel .step.no .dot { background: var(--down); }
+.counts-panel .step.skipped .name, .counts-panel .step.pending .name { color: var(--muted); font-weight: 400; }
+.counts-panel .step.skipped .detail { display: none; }
+.counts-panel .counts li > button {
   display: block;
   width: 100%;
   height: auto;
@@ -143,7 +158,7 @@ button.ghost:hover { color: var(--text); }
   border-color: transparent;
   border-left: 3px solid transparent;
 }
-.counts-panel li > button.active { border-color: var(--border); border-left-color: #d81b60; background: #fdf2f6; }
+.counts-panel .counts li > button.active { border-color: var(--border); border-left-color: #d81b60; background: #fdf2f6; }
 .counts-panel .row { display: flex; align-items: baseline; gap: 8px; }
 .counts-panel .name { font-weight: 600; }
 .counts-panel .score { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--muted); cursor: help; }
@@ -177,5 +192,5 @@ button.ghost:hover { color: var(--text); }
   .counts-panel .chevron { display: inline; }
   .counts-panel.collapsed .chevron { transform: rotate(-90deg); }
   .counts-panel.collapsed .summary { display: inline; }
-  .counts-panel.collapsed ol, .counts-panel.collapsed .empty { display: none; }
+  .counts-panel.collapsed .panel-body { display: none; }
 }

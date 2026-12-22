@@ -106,7 +106,7 @@ class GuideScore(BaseModel):
     score: float
 
 
-Current = Literal["wave_3", "wave_4", "wave_5", "after_5", "wave_C", "after_C"]
+Current = Literal["wave_2", "wave_3", "wave_4", "wave_5", "after_5", "wave_B", "wave_C", "after_C"]
 
 
 class Count(BaseModel):
@@ -121,3 +121,39 @@ class Count(BaseModel):
     zone: Zone | None
     invalidation: Invalidation | None
     guides: list[GuideScore]
+
+
+class Level(BaseModel):
+    """Los conteos de una temporalidad y la onda mayor que los encuadra."""
+
+    tf: Timeframe
+    counts: list[Count]
+    parent_tf: Timeframe | None = None
+    # El mejor conteo de la temporalidad de arriba; su última onda es la que se cuenta acá.
+    parent: Count | None = None
+    # free: 1W y 1D, que no dependen de otra. early: la onda mayor recién empieza y
+    # todavía no hay pivotes para contar adentro.
+    fit: Literal["free", "fits", "early", "none"] = "free"
+    note: str | None = None
+
+
+class Trigger(BaseModel):
+    """Gatillo del paso 4 en 5m: el último máximo y mínimo menor confirmados."""
+
+    high: Pivot | None
+    low: Pivot | None
+    close: float | None
+
+
+class Step(BaseModel):
+    """Un paso del método. ok, wait (todavía no), no, skipped (cortó antes) o pending."""
+
+    number: int
+    name: str
+    status: Literal["ok", "wait", "no", "skipped", "pending"]
+    detail: str
+
+
+class Method(BaseModel):
+    side: Literal["long", "short"] | None
+    steps: list[Step]

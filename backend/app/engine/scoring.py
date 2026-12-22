@@ -30,7 +30,8 @@ def score_impulse(v: Sequence[float], g: WaveGuides) -> tuple[float, list[GuideS
         )
         out.append((item, guide.weight))
 
-    add("2 / 1", ratio(w[1], w[0]), g.wave2)
+    if len(w) >= 2:
+        add("2 / 1", ratio(w[1], w[0]), g.wave2)
     if len(w) >= 3:
         add("3 / 1", ratio(w[2], w[0]), g.wave3)
     if len(w) >= 4:
@@ -58,7 +59,7 @@ def score_abc(v: Sequence[float], g: WaveGuides) -> tuple[float, list[GuideScore
     w = [abs(b - a) for a, b in zip(v, v[1:], strict=False)]
     out: list[tuple[GuideScore, float]] = []
     for name, value, guide in (
-        ("B / A", ratio(w[1], w[0]), g.wave_b),
+        ("B / A", ratio(w[1], w[0]) if len(w) >= 2 else None, g.wave_b),
         ("C / A", ratio(w[2], w[0]) if len(w) == 3 else None, g.wave_c),
     ):
         if value is None:
