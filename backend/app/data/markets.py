@@ -5,6 +5,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+MON_FRI = frozenset(range(5))
+# Arabia Saudita opera de domingo a jueves.
+SUN_THU = frozenset({6, 0, 1, 2, 3})
+
 
 @dataclass(frozen=True)
 class Market:
@@ -12,10 +16,11 @@ class Market:
     tz: ZoneInfo
     open: time
     close: time
+    days: frozenset[int] = MON_FRI
 
     def is_open(self, now: datetime) -> bool:
         local = now.astimezone(self.tz)
-        return local.weekday() < 5 and self.open <= local.time() < self.close
+        return local.weekday() in self.days and self.open <= local.time() < self.close
 
     def is_open_ts(self, ts: float) -> bool:
         return self.is_open(datetime.fromtimestamp(ts, UTC))
@@ -26,15 +31,64 @@ class Market:
         day = local.date()
         while True:
             close = datetime.combine(day, self.close, self.tz)
-            if day.weekday() < 5 and close <= local:
+            if day.weekday() in self.days and close <= local:
                 return close
             day -= timedelta(days=1)
 
 
-US = Market("US", ZoneInfo("America/New_York"), time(9, 30), time(16, 0))
+def _market(name: str, tz: str, open_: str, close: str, days=MON_FRI) -> Market:
+    return Market(name, ZoneInfo(tz), time.fromisoformat(open_), time.fromisoformat(close), days)
+
+
+# Horario continuo de cada rueda, sin la subasta de cierre ni el almuerzo de las asiáticas.
+US = _market("US", "America/New_York", "09:30", "16:00")
 # B3 cierra 17:00 o 18:00 según el horario de verano de EE. UU.: se toma el más tarde.
-B3 = Market("B3", ZoneInfo("America/Sao_Paulo"), time(10, 0), time(18, 0))
+B3 = _market("B3", "America/Sao_Paulo", "10:00", "18:00")
+BYMA = _market("BYMA", "America/Argentina/Buenos_Aires", "11:00", "17:00")
+TSE = _market("Tokio", "Asia/Tokyo", "09:00", "15:30")
+
+# Sufijo de Yahoo → mercado. Sin sufijo (o uno que no está) se toma EE. UU.
+SUFFIXES = {
+    ".SA": B3,
+    ".BA": BYMA,
+    ".T": TSE,
+    ".L": _market("Londres", "Europe/London", "08:00", "16:30"),
+    ".DE": _market("Xetra", "Europe/Berlin", "09:00", "17:30"),
+    ".PA": _market("París", "Europe/Paris", "09:00", "17:30"),
+    ".AS": _market("Ámsterdam", "Europe/Amsterdam", "09:00", "17:30"),
+    ".MI": _market("Milán", "Europe/Rome", "09:00", "17:30"),
+    ".MC": _market("Madrid", "Europe/Madrid", "09:00", "17:30"),
+    ".SW": _market("Suiza", "Europe/Zurich", "09:00", "17:30"),
+    ".CO": _market("Copenhague", "Europe/Copenhagen", "09:00", "17:00"),
+    ".ST": _market("Estocolmo", "Europe/Stockholm", "09:00", "17:30"),
+    ".HK": _market("Hong Kong", "Asia/Hong_Kong", "09:30", "16:00"),
+    ".SS": _market("Shanghái", "Asia/Shanghai", "09:30", "15:00"),
+    ".SZ": _market("Shenzhen", "Asia/Shanghai", "09:30", "15:00"),
+    ".TW": _market("Taiwán", "Asia/Taipei", "09:00", "13:30"),
+    ".KS": _market("Corea", "Asia/Seoul", "09:00", "15:30"),
+    ".NS": _market("India", "Asia/Kolkata", "09:15", "15:30"),
+    ".BO": _market("India", "Asia/Kolkata", "09:15", "15:30"),
+    ".SR": _market("Arabia Saudita", "Asia/Riyadh", "10:00", "15:00", SUN_THU),
+    ".TO": _market("Toronto", "America/Toronto", "09:30", "16:00"),
+    ".MX": _market("México", "America/Mexico_City", "08:30", "15:00"),
+    ".SN": _market("Santiago", "America/Santiago", "09:30", "16:00"),
+    ".AX": _market("Australia", "Australia/Sydney", "10:00", "16:00"),
+}
+# Los índices no llevan sufijo: van con el mercado de su país.
+INDICES = {"^BVSP": B3, "^MERV": BYMA, "^N225": TSE} | {
+    index: SUFFIXES[suffix]
+    for index, suffix in [
+        ("^MXX", ".MX"), ("^IPSA", ".SN"), ("^GSPTSE", ".TO"), ("^FTSE", ".L"),
+        ("^GDAXI", ".DE"), ("^FCHI", ".PA"), ("^IBEX", ".MC"), ("^AEX", ".AS"),
+        ("^SSMI", ".SW"), ("^KS11", ".KS"), ("^HSI", ".HK"), ("^TWII", ".TW"),
+        ("^NSEI", ".NS"), ("^AXJO", ".AX"),
+    ]
+}  # fmt: skip
 
 
 def market_for(symbol: str) -> Market:
-    return B3 if symbol.upper().endswith(".SA") else US
+    symbol = symbol.upper()
+    if symbol in INDICES:
+        return INDICES[symbol]
+    dot = symbol.rfind(".")
+    return SUFFIXES.get(symbol[dot:], US) if dot > 0 else US

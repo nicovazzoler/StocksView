@@ -230,3 +230,23 @@ button.ghost:hover { color: var(--text); }
 .summary-box .key { color: var(--muted); font-weight: 600; margin-right: 4px; }
 .summary-box .doubts-title { margin: 6px 0 2px; color: var(--muted); font-weight: 600; }
 .summary-box .doubts { color: #b26a00; margin-bottom: 0; }
+
+/* Listas por país */
+select { max-width: 260px; }
+.lists-wrap { position: relative; }
+.lists-popover { position: absolute; top: 34px; left: 0; z-index: 10; width: 340px; max-height: 70vh; overflow-y: auto; padding: 8px; background: #fff; border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); }
+.lists-popover .help { margin: 2px 4px 8px; font-size: 12px; color: var(--muted); }
+.lists-popover ul { list-style: none; margin: 0; padding: 0; }
+.lists-popover li { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 4px; }
+.lists-popover li.added .name { font-weight: 600; }
+.lists-popover .name { flex: 1; }
+.lists-popover .when { font-size: 11px; color: var(--muted); }
+.lists-popover .actions { display: flex; gap: 4px; }
+.lists-popover button { height: 26px; padding: 0 8px; font-size: 12px; }
+button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 600px) {
+  .lists-popover { position: fixed; top: 92px; left: 8px; right: 8px; width: auto; }
+  /* En el celu el selector se achica para que entren Listas y Actualizar en la misma fila. */
+  select { min-width: 0; max-width: 120px; }
+  input { width: 84px; }
+}

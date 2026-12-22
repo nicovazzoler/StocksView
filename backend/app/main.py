@@ -1,16 +1,19 @@
 """Arma la app FastAPI: la API bajo /api y el frontend en /."""
 
 import logging
+import threading
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api import analysis, candles, health
+from app.api import analysis, candles, health, lists
 from app.config import settings
 from app.data.cache import CandleCache
+from app.data.lists import ListSource
 from app.data.service import CandleService
-from app.data.yahoo import YahooProvider
+from app.data.yahoo import YahooLists, YahooProvider
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -23,12 +26,29 @@ def build_service() -> CandleService:
     return CandleService(cache, YahooProvider())
 
 
-def create_app(service: CandleService | None = None) -> FastAPI:
-    app = FastAPI(title="StocksView")
+def create_app(
+    service: CandleService | None = None,
+    lists_source: ListSource | None = None,
+    seed: bool = True,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Al arrancar el servidor (no al importar): armar las listas tarda y va en segundo plano.
+        if seed:
+            threading.Thread(
+                target=lists.seed_lists,
+                args=(app.state.service.cache, app.state.lists_source),
+                daemon=True,
+            ).start()
+        yield
+
+    app = FastAPI(title="StocksView", lifespan=lifespan)
     app.state.service = service or build_service()
+    app.state.lists_source = lists_source or YahooLists()
     app.include_router(health.router, prefix="/api")
     app.include_router(candles.router, prefix="/api")
     app.include_router(analysis.router, prefix="/api")
+    app.include_router(lists.router, prefix="/api")
     # Va último: StaticFiles en "/" atrapa todo lo que no matcheó antes.
     app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
     return app

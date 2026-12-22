@@ -1,5 +1,3 @@
-import time
-
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
@@ -19,10 +17,6 @@ class CandlesResponse(BaseModel):
     last_fetch: int | None
     warning: str | None
     candles: list[Candle]
-
-
-class SymbolIn(BaseModel):
-    symbol: str
 
 
 @router.get("/candles")
@@ -50,22 +44,3 @@ def get_candles(
         warning=result.warning,
         candles=result.candles,
     )
-
-
-@router.get("/symbols")
-def list_symbols(request: Request) -> list[str]:
-    return get_service(request).cache.symbols()
-
-
-@router.post("/symbols", status_code=201)
-def add_symbol(request: Request, body: SymbolIn) -> list[str]:
-    cache = get_service(request).cache
-    cache.add_symbol(clean_symbol(body.symbol), int(time.time()))
-    return cache.symbols()
-
-
-@router.delete("/symbols/{symbol}")
-def remove_symbol(request: Request, symbol: str) -> list[str]:
-    cache = get_service(request).cache
-    cache.remove_symbol(clean_symbol(symbol))
-    return cache.symbols()

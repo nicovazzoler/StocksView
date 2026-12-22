@@ -5,9 +5,38 @@ from fastapi.testclient import TestClient
 from app.main import create_app
 
 
+class FakeLists:
+    """Screener de mentira: dos clases de Petrobras, Vale, un BDR y un ADR."""
+
+    def screen(self, region, size, offset=0):
+        if offset:
+            return []
+        return [
+            {"symbol": "AAPL34.SA", "longName": "Apple Inc.", "exchange": "SAO",
+             "financialCurrency": "USD"},
+            {"symbol": "PETR3.SA", "longName": "Petrobras", "exchange": "SAO",
+             "averageDailyVolume3Month": 10},
+            {"symbol": "PETR4.SA", "longName": "Petrobras", "exchange": "SAO",
+             "averageDailyVolume3Month": 50},
+            {"symbol": "VALE3.SA", "longName": "Vale S.A.", "exchange": "SAO"},
+            {"symbol": "PBR", "longName": "Petrobras", "exchange": "NYQ"},
+        ]  # fmt: skip
+
+    def details(self, symbols):
+        return {}
+
+    def usd_rates(self, currencies):
+        return {}
+
+
 @pytest.fixture
-def client(service):
-    return TestClient(create_app(service))
+def lists_source():
+    return FakeLists()
+
+
+@pytest.fixture
+def client(service, lists_source):
+    return TestClient(create_app(service, lists_source, seed=False))
 
 
 def test_health(client):
@@ -46,9 +75,12 @@ def test_yahoo_caido_sin_base_da_502(client, provider):
 
 
 def test_alta_y_baja_de_simbolos(client):
+    def mine(groups):
+        return [i["symbol"] for g in groups if g["id"] == "mine" for i in g["items"]]
+
     assert client.post("/api/symbols", json={"symbol": "petr4.sa"}).status_code == 201
-    assert "PETR4.SA" in client.get("/api/symbols").json()
-    assert "PETR4.SA" not in client.delete("/api/symbols/PETR4.SA").json()
+    assert "PETR4.SA" in mine(client.get("/api/symbols").json())
+    assert "PETR4.SA" not in mine(client.delete("/api/symbols/PETR4.SA").json())
 
 
 def test_analisis_devuelve_los_pivotes(client, provider):
@@ -178,3 +210,30 @@ def test_el_conteo_a_mano_sale_primero_en_el_analisis(client, provider):
     assert body["fit"] == "manual"
     assert body["counts"][0]["manual"] is True
     assert body["counts"][0]["current"] == "wave_3"
+
+
+def test_armar_una_lista_de_pais(client):
+    groups = client.post("/api/lists/br").json()
+
+    brasil = next(g for g in groups if g["id"] == "br")
+    assert [(i["symbol"], i["kind"]) for i in brasil["items"]] == [
+        ("^BVSP", "index"),
+        ("EWZ", "etf"),
+        ("PETR4.SA", "stock"),  # de las dos clases, la de más volumen
+        ("VALE3.SA", "stock"),
+    ]
+    catalog = {c["id"]: c for c in client.get("/api/lists").json()}
+    assert catalog["br"]["added"] and not catalog["jp"]["added"]
+
+    remaining = client.delete("/api/lists/br").json()
+    assert all(g["id"] != "br" for g in remaining)
+
+
+def test_lista_inexistente_da_404(client):
+    assert client.post("/api/lists/xx").status_code == 404
+
+
+def test_si_yahoo_no_trae_acciones_da_502(client, lists_source):
+    lists_source.screen = lambda region, size, offset=0: []
+    assert client.post("/api/lists/jp").status_code == 502
+    assert all(g["id"] != "jp" for g in client.get("/api/symbols").json())

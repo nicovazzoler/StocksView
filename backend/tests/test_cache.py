@@ -1,7 +1,7 @@
 from conftest import candle, ts
 
 from app.data.provider import Split
-from app.models import Timeframe
+from app.models import ListItem, Timeframe
 
 M5 = Timeframe.M5
 
@@ -59,3 +59,19 @@ def test_simbolos(cache):
     assert cache.symbols() == ["AAPL", "NU"]
     cache.remove_symbol("NU")
     assert cache.symbols() == ["AAPL"]
+
+
+def test_volver_a_armar_una_lista_la_reemplaza(cache):
+    cache.add_symbol("NU", 0)
+    cache.save_list("br", [ListItem(symbol="^BVSP", kind="index"), ListItem(symbol="VALE3.SA")], 1)
+    cache.save_list("br", [ListItem(symbol="^BVSP", kind="index"), ListItem(symbol="PETR4.SA")], 2)
+
+    updated, items = cache.lists()["br"]
+    assert updated == 2
+    assert [(i.symbol, i.kind) for i in items] == [("^BVSP", "index"), ("PETR4.SA", "stock")]
+    # El job diario baja los propios y los de las listas.
+    assert cache.all_symbols() == ["NU", "PETR4.SA", "^BVSP"]
+
+    cache.delete_list("br")
+    assert cache.lists() == {}
+    assert cache.all_symbols() == ["NU"]

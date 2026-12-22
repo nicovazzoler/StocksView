@@ -1,6 +1,7 @@
 // Pantalla del visor: elige acción, temporalidad y estilo, y pide las velas a la API.
 import { createViewer } from './chart.js';
 import { createEditor } from './editor.js';
+import { createLists } from './lists.js';
 import { createPanel } from './panel.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +37,7 @@ let analysisId = 0;
 let methodId = 0;
 let methodSymbol = null;
 let multTimer = null;
+let symbolGroups = [];
 
 async function api(path, options) {
   const res = await fetch(`/api${path}`, options);
@@ -52,9 +54,22 @@ function markActive(groupId, attr, value) {
   for (const b of $(groupId).querySelectorAll('button')) b.classList.toggle('active', b.dataset[attr] === value);
 }
 
-function renderSymbols(symbols) {
-  if (!symbols.includes(state.symbol)) symbols = [...symbols, state.symbol].sort();
-  $('symbol').innerHTML = symbols.map((s) => `<option${s === state.symbol ? ' selected' : ''}>${s}</option>`).join('');
+const KIND = { index: 'Índice', etf: 'ETF' };
+
+// `groups` viene de /api/symbols: "Mis símbolos" y una entrada por lista (país, top mundial).
+function renderSymbols(groups) {
+  symbolGroups = groups;
+  const known = groups.some((g) => g.items.some((i) => i.symbol === state.symbol));
+  const extra = known ? [] : [{ id: 'mine', name: 'Mis símbolos', items: [{ symbol: state.symbol, kind: 'stock' }] }];
+  const option = (i) => {
+    const label = [KIND[i.kind], i.symbol, i.name].filter(Boolean).join(' · ');
+    return `<option value="${i.symbol}"${i.symbol === state.symbol ? ' selected' : ''}>${label}</option>`;
+  };
+  $('symbol').innerHTML = [...extra, ...groups]
+    .map((g) => `<optgroup label="${g.name}">${g.items.map(option).join('')}</optgroup>`).join('');
+  // Quitar solo borra de "Mis símbolos"; lo de una lista se saca quitando la lista.
+  const mine = groups.find((g) => g.id === 'mine');
+  $('remove-symbol').disabled = !mine?.items.some((i) => i.symbol === state.symbol);
 }
 
 async function load({ refresh = false } = {}) {
@@ -134,7 +149,11 @@ function select(key, value) {
   localStorage.setItem(key, value);
 }
 
-$('symbol').addEventListener('change', (e) => { select('symbol', e.target.value); load(); });
+$('symbol').addEventListener('change', (e) => {
+  select('symbol', e.target.value);
+  renderSymbols(symbolGroups);
+  load();
+});
 
 $('timeframes').addEventListener('click', (e) => {
   const tf = e.target.dataset.tf;
@@ -198,11 +217,18 @@ $('add-symbol').addEventListener('submit', async (e) => {
 });
 
 $('remove-symbol').addEventListener('click', async () => {
-  const symbols = await api(`/symbols/${encodeURIComponent(state.symbol)}`, { method: 'DELETE' });
-  if (!symbols.length) return;
-  select('symbol', symbols[0]);
-  renderSymbols(symbols);
+  const groups = await api(`/symbols/${encodeURIComponent(state.symbol)}`, { method: 'DELETE' });
+  const first = groups[0]?.items[0]?.symbol;
+  if (!first) return;
+  select('symbol', first);
+  renderSymbols(groups);
   load();
+});
+
+createLists($('lists'), $('lists-button'), {
+  api,
+  setStatus,
+  onChange: (groups) => renderSymbols(groups),
 });
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
