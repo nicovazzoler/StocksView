@@ -1,5 +1,7 @@
 """Velas de Yahoo Finance vía yfinance."""
 
+import logging
+from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 
 import pandas as pd
@@ -7,6 +9,8 @@ import yfinance as yf
 
 from app.data.provider import FetchResult, ProviderError, Split
 from app.models import Candle, Timeframe
+
+log = logging.getLogger("stocksview.lists")
 
 # yfinance por defecto loguea los errores y devuelve un DataFrame vacío;
 # así los levanta como excepción y se distingue "falló" de "no hay velas".
@@ -69,3 +73,48 @@ def frame_to_splits(frame: pd.DataFrame) -> list[Split]:
         Split(time=_epoch(ts, intraday=False), ratio=float(ratio))
         for ts, ratio in splits[splits > 0].items()
     ]
+
+
+class YahooLists:
+    """El screener y los datos de empresa de Yahoo, para armar las listas."""
+
+    def screen(self, region: str, size: int, offset: int = 0) -> list[dict]:
+        query = yf.EquityQuery(
+            "and",
+            [
+                yf.EquityQuery("eq", ["region", region]),
+                yf.EquityQuery("gt", ["intradaymarketcap", 1e9]),
+            ],
+        )
+        try:
+            result = yf.screen(
+                query, sortField="intradaymarketcap", sortAsc=False, size=size, offset=offset
+            )
+        except Exception as exc:
+            raise ProviderError(f"El screener de Yahoo falló ({region}): {exc}") from exc
+        return result.get("quotes", [])
+
+    def details(self, symbols: Sequence[str]) -> dict[str, dict]:
+        out = {}
+        for symbol in symbols:
+            try:
+                info = yf.Ticker(symbol).info
+            except Exception as exc:
+                log.warning("Yahoo no dio datos de %s: %s", symbol, exc)
+                continue
+            out[symbol] = {
+                "marketCap": info.get("marketCap"),
+                "longName": info.get("longName") or info.get("shortName"),
+                "country": info.get("country"),
+            }
+        return out
+
+    def usd_rates(self, currencies: Iterable[str]) -> dict[str, float]:
+        out = {}
+        for cur in currencies:
+            try:
+                # "JPY=X" es cuántos yenes vale un dólar.
+                out[cur] = float(yf.Ticker(f"{cur}=X").fast_info["last_price"])
+            except Exception as exc:
+                log.warning("Yahoo no dio el dólar en %s: %s", cur, exc)
+        return out

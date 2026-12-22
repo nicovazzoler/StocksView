@@ -212,3 +212,25 @@ class Override(BaseModel):
     moves: list[PivotMove] = []
     count: ManualCount | None = None
     zones: dict[ZoneKey, ZoneRange] = {}
+
+
+class ListItem(BaseModel):
+    symbol: str
+    name: str | None = None
+    kind: Literal["index", "etf", "stock"] = "stock"
+
+
+class SymbolGroup(BaseModel):
+    """Un grupo del selector: "Mis símbolos" o una lista armada sola (un país, el top mundial)."""
+
+    id: str
+    name: str
+    items: list[ListItem]
+    updated_at: int | None = None
+
+
+class ListInfo(BaseModel):
+    id: str
+    name: str
+    added: bool
+    updated_at: int | None = None

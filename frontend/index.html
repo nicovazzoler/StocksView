@@ -14,7 +14,11 @@
         <input id="new-symbol" placeholder="Agregar (ej. MSFT)" autocomplete="off" spellcheck="false">
         <button type="submit" title="Agregar a la lista">+</button>
       </form>
-      <button id="remove-symbol" class="ghost" title="Quitar de la lista">Quitar</button>
+      <button id="remove-symbol" class="ghost" title="Quitar de Mis símbolos">Quitar</button>
+      <div class="lists-wrap">
+        <button id="lists-button" class="ghost" title="Listas por país y top mundial">Listas</button>
+        <div id="lists" class="lists-popover" hidden></div>
+      </div>
       <button id="refresh" class="ghost" title="Pedir a Yahoo ahora">↻<span class="label"> Actualizar</span></button>
     </div>
     <div class="group segmented" id="timeframes" role="group" aria-label="Temporalidad">

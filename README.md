@@ -35,9 +35,12 @@ uv run scripts/probar_yahoo.py
 | `GET /api/analysis/mtf?symbol=AAPL&atr_mult=2` | Conteos de 1W a 15m encadenados, el gatillo de 5m, el semáforo del método de 5 pasos y el resumen |
 | `GET/PUT/DELETE /api/overrides?symbol=AAPL&tf=1D` | Cambios a mano de esa acción y temporalidad: pivotes movidos, conteo elegido y zonas. `DELETE` vuelve al automático |
 | `GET /api/zones` | Porcentajes de zona que usa el motor si no se cambian |
-| `GET /api/symbols` | Lista de símbolos |
-| `POST /api/symbols` | Agrega uno: `{"symbol": "MSFT"}` |
-| `DELETE /api/symbols/{symbol}` | Lo quita de la lista (las velas quedan en la base) |
+| `GET /api/symbols` | Los símbolos agrupados: "Mis símbolos" y una entrada por lista |
+| `POST /api/symbols` | Agrega uno a "Mis símbolos": `{"symbol": "MSFT"}` |
+| `DELETE /api/symbols/{symbol}` | Lo quita de "Mis símbolos" (las velas quedan en la base) |
+| `GET /api/lists` | Las listas que se pueden armar y cuáles ya están |
+| `POST /api/lists/{id}` | Arma o vuelve a armar una lista con lo que dice Yahoo hoy (tarda unos segundos) |
+| `DELETE /api/lists/{id}` | Quita la lista |
 
 Temporalidades: `1W`, `1D`, `4h`, `1h`, `15m`, `5m`. Las de 4h se arman con las de 1h,
 ancladas a la apertura de la rueda. Yahoo guarda 60 días de 5m y 15m y dos años de 1h:
@@ -102,6 +105,39 @@ da verde corta (rojo = no, amarillo = todavía no).
 
 Todavía no reconoce la ruptura de un triángulo (llega con los patrones extra de la fase 7).
 
+## Listas
+
+El selector de símbolos agrupa por lista. Las listas se arman solas con el screener de Yahoo,
+ordenado por market cap, y se vuelven a armar con **Listas → Actualizar** cuando cambia el
+ranking:
+
+- **Por país:** el índice principal, su ETF y las 10 acciones más grandes. Salen solas
+  EE. UU., Brasil, Argentina y Japón; desde el botón **Listas** se agregan Alemania, Francia,
+  España, Italia, Países Bajos, Corea del Sur, Hong Kong, Taiwán e India.
+- **Top 50 mundial:** las más grandes del mundo pasadas a dólares, con el ticker de EE. UU.
+  si la empresa tiene uno (TSM y no 2330.TW).
+
+Cómo se eligen:
+
+- **Solo las del país.** En cada bolsa cotizan también extranjeras (BDRs en Brasil, Apple en
+  Xetra). Se descartan las que reportan en otra moneda y, en la zona euro, las que tienen
+  sede en otro país.
+- **Argentina por ADR.** Se opera por ADR, así que el universo son las argentinas que
+  cotizan en EE. UU., ordenadas por market cap.
+- **Una por empresa.** Dos clases de la misma empresa (PETR3/PETR4, GOOG/GOOGL) quedan una
+  sola vez: la de más volumen.
+
+Límites conocidos:
+
+- Las locales grandes que reportan en dólares no entran: TotalEnergies en Francia.
+- No hay listas de México, Canadá, Reino Unido, Suiza, Australia ni Chile. Ahí la mayoría
+  de lo que lista el screener son extranjeras que reportan en dólares, igual que varias
+  locales grandes, y no hay un dato barato que las separe bien.
+
+Las listas por defecto se arman en segundo plano la primera vez que arranca la app. Si Yahoo
+falla, se agregan desde el panel. "Mis símbolos" son los que agregás a mano con **+**; los de
+las listas se sacan quitando la lista.
+
 ## Resumen
 
 Arriba del semáforo, un recuadro junta todo en castellano (armado con reglas, sin IA):
@@ -136,8 +172,10 @@ existe, el panel avisa que el cambio no se aplica.
 
 ## Job diario
 
-Refresca todos los símbolos en todas las temporalidades. Programalo después del cierre
-(en Coolify, como Scheduled Task sobre el mismo contenedor):
+Refresca todos los símbolos (los tuyos y los de todas las listas) en todas las
+temporalidades, con una pausa entre símbolos para que Yahoo no corte por exceso de pedidos.
+Programalo después del último cierre (22:00 UTC cubre Tokio, B3 y EE. UU.), en Coolify como
+Scheduled Task sobre el mismo contenedor:
 
 ```bash
 uv run python -m app.jobs.daily

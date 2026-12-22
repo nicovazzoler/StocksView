@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.data.provider import Split
-from app.models import Candle, Override, Timeframe
+from app.models import Candle, ListItem, Override, Timeframe
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS candles (
@@ -38,6 +38,20 @@ CREATE INDEX IF NOT EXISTS fetch_log_symbol_tf ON fetch_log (symbol, tf, request
 CREATE TABLE IF NOT EXISTS symbols (
     symbol TEXT PRIMARY KEY,
     added_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS lists (
+    id TEXT PRIMARY KEY,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS list_items (
+    list_id TEXT NOT NULL REFERENCES lists (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    symbol TEXT NOT NULL,
+    name TEXT,
+    kind TEXT NOT NULL,
+    PRIMARY KEY (list_id, symbol)
 );
 
 CREATE TABLE IF NOT EXISTS overrides (
@@ -228,3 +242,43 @@ class CandleCache:
     def delete_override(self, symbol: str, tf: Timeframe) -> None:
         with self._connect() as db:
             db.execute("DELETE FROM overrides WHERE symbol = ? AND tf = ?", (symbol, tf.value))
+
+    def lists(self) -> dict[str, tuple[int, list[ListItem]]]:
+        """Listas guardadas: id → (cuándo se armó, ítems en orden)."""
+        with self._connect() as db:
+            heads = db.execute("SELECT id, updated_at FROM lists").fetchall()
+            rows = db.execute(
+                "SELECT list_id, symbol, name, kind FROM list_items ORDER BY list_id, position"
+            ).fetchall()
+        out = {list_id: (updated, []) for list_id, updated in heads}
+        for list_id, symbol, name, kind in rows:
+            out[list_id][1].append(ListItem(symbol=symbol, name=name, kind=kind))
+        return out
+
+    def save_list(self, list_id: str, items: list[ListItem], now: int) -> None:
+        """Reemplaza la lista entera: una lista vuelta a armar puede cambiar de acciones."""
+        with self._connect() as db:
+            db.execute("DELETE FROM list_items WHERE list_id = ?", (list_id,))
+            db.execute(
+                "INSERT INTO lists (id, updated_at) VALUES (?, ?) "
+                "ON CONFLICT (id) DO UPDATE SET updated_at = excluded.updated_at",
+                (list_id, now),
+            )
+            db.executemany(
+                "INSERT OR IGNORE INTO list_items (list_id, position, symbol, name, kind) "
+                "VALUES (?, ?, ?, ?, ?)",
+                [(list_id, i, it.symbol, it.name, it.kind) for i, it in enumerate(items)],
+            )
+
+    def delete_list(self, list_id: str) -> None:
+        with self._connect() as db:
+            db.execute("DELETE FROM list_items WHERE list_id = ?", (list_id,))
+            db.execute("DELETE FROM lists WHERE id = ?", (list_id,))
+
+    def all_symbols(self) -> list[str]:
+        """Los símbolos propios y los de todas las listas, sin repetir."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT symbol FROM symbols UNION SELECT symbol FROM list_items ORDER BY symbol"
+            ).fetchall()
+        return [r[0] for r in rows]
