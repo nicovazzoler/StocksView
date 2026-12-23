@@ -84,7 +84,8 @@ function renderSymbols(groups) {
   $('remove-symbol').disabled = !mine?.items.some((i) => i.symbol === state.symbol);
 }
 
-// Mientras Yahoo trae velas por detrás, se vuelve a pedir cada tanto, como mucho POLL_MAX veces.
+// Mientras Yahoo trae velas por detrás se pregunta cada tanto si terminó (un pedido chico) y
+// recién entonces se vuelve a bajar el gráfico. Como mucho POLL_MAX veces.
 const POLL_MS = 2000;
 const POLL_MAX = 30;
 let pollTimer = null;
@@ -96,7 +97,7 @@ function fresh(kind) {
   return inFlight[kind].signal;
 }
 
-async function load({ refresh = false, poll = 0 } = {}) {
+async function load({ refresh = false, poll = false } = {}) {
   const id = ++requestId;
   clearTimeout(pollTimer);
   const { symbol, tf } = state;
@@ -118,12 +119,26 @@ async function load({ refresh = false, poll = 0 } = {}) {
     const warning = data.warning ? ` · <span class="warning">Yahoo falló, se muestra lo guardado: ${data.warning}</span>` : '';
     setStatus(parts.join(' · ') + warning);
     scheduleAuto(data.market_open);
-    if (data.refreshing && poll < POLL_MAX) pollTimer = setTimeout(() => load({ poll: poll + 1 }), POLL_MS);
+    if (data.refreshing) waitForYahoo(id, symbol);
     loadAnalysis();
     loadMethod();
   } catch (err) {
     if (id === requestId) setStatus(`<span class="warning">${err.message}</span>`);
   }
+}
+
+function waitForYahoo(id, symbol, tries = 0) {
+  pollTimer = setTimeout(async () => {
+    if (id !== requestId) return;
+    try {
+      const { refreshing } = await api(`/candles/refreshing?${new URLSearchParams({ symbol })}`);
+      if (id !== requestId) return;
+      if (!refreshing || tries + 1 >= POLL_MAX) load({ poll: true });
+      else waitForYahoo(id, symbol, tries + 1);
+    } catch {
+      if (id === requestId) load({ poll: true });
+    }
+  }, POLL_MS);
 }
 
 // En 1W y 1D el motor puede agrandar el multiplicador para contar el grado de esa temporalidad.

@@ -20,6 +20,12 @@ class CandlesResponse(BaseModel):
     candles: list[Candle]
 
 
+@router.get("/candles/refreshing")
+def get_refreshing(request: Request, symbol: str) -> dict[str, bool]:
+    """Si Yahoo sigue trayendo velas de este símbolo. Es chico: la página lo consulta seguido."""
+    return {"refreshing": get_service(request).refreshing(clean_symbol(symbol))}
+
+
 @router.get("/candles")
 def get_candles(
     request: Request,
