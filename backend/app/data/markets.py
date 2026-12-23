@@ -92,6 +92,20 @@ INDICES = {"^BVSP": B3, "^MERV": BYMA, "^N225": TSE} | {
 }  # fmt: skip
 
 
+# Pares de exchange que Yahoo no tiene: BTCUSDT, BTC-USDT, BTC/USDT, BTC/USD.
+EXCHANGE_PAIR_RE = re.compile(r"^([A-Z0-9]{2,10})(?:[-/]?(?:USDT|USDC)|/USD)$")
+
+
+def yahoo_symbol(symbol: str) -> str:
+    """El ticker de Yahoo para un par de exchange: BTCUSDT → BTC-USD.
+
+    Yahoo cotiza las cripto contra el dólar; el USDT y el USDC valen un dólar (±0,1%), así
+    que el gráfico es el mismo. Cualquier otro símbolo vuelve igual.
+    """
+    match = EXCHANGE_PAIR_RE.match(symbol)
+    return f"{match[1]}-USD" if match else symbol
+
+
 def is_crypto(symbol: str) -> bool:
     return bool(CRYPTO_RE.search(symbol.upper()))
 

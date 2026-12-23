@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import analysis, candles, health, lists
+from app.api import analysis, candles, health, lists, scan
 from app.auth import basic_auth
 from app.config import settings
 from app.data.cache import CandleCache
@@ -54,6 +54,7 @@ def create_app(
                 args=(app.state.service.cache, app.state.lists_source),
                 daemon=True,
             ).start()
+            app.state.scanner.start()
         yield
 
     app = FastAPI(title="StocksView", lifespan=lifespan)
@@ -65,10 +66,14 @@ def create_app(
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.state.service = service or build_service()
     app.state.lists_source = lists_source or YahooLists()
+    app.state.scanner = scan.Scanner(
+        app.state.service, interval=settings.scan_minutes * 60, pause=settings.scan_pause
+    )
     app.include_router(health.router, prefix="/api")
     app.include_router(candles.router, prefix="/api")
     app.include_router(analysis.router, prefix="/api")
     app.include_router(lists.router, prefix="/api")
+    app.include_router(scan.router, prefix="/api")
     # Va último: StaticFiles en "/" atrapa todo lo que no matcheó antes.
     app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
     return app

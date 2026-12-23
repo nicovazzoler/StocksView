@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     default_symbols: list[str] = ["AAPL", "NU", "EWZ"]
     wave_guides: WaveGuides = WaveGuides()
     trading: TradingRules = TradingRules()
+    # Escáner de oportunidades: cada cuánto arranca una vuelta y la pausa entre símbolos.
+    scan_minutes: float = 15.0
+    scan_pause: float = 1.0
     # Con los dos cargados, la app pide usuario y contraseña (ver app/auth.py).
     auth_user: str = ""
     auth_password: str = ""

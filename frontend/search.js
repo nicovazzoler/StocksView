@@ -2,12 +2,17 @@
 const KIND = { index: 'Índice', etf: 'ETF', stock: 'Acción', crypto: 'Cripto' };
 const LOCAL_MAX = 6;
 const DEBOUNCE_MS = 250;
+// Pares de exchange que Yahoo no tiene: BTCUSDT → BTC-USD (igual que yahoo_symbol en el backend).
+const EXCHANGE_PAIR = /^([A-Z0-9]{2,10})(?:[-/]?(?:USDT|USDC)|\/USD)$/;
+const yahooSymbol = (s) => s.replace(EXCHANGE_PAIR, '$1-USD');
 
 export function createSearch(form, input, list, { api, groups, onPick }) {
   let results = [];
   let active = -1;
   let timer = null;
   let controller = null;
+
+  const isKnown = (symbol) => groups().some((g) => g.items.some((i) => i.symbol === symbol));
 
   function local(q) {
     const seen = new Set();
@@ -67,7 +72,7 @@ export function createSearch(form, input, list, { api, groups, onPick }) {
       try {
         const found = await api(`/search?${new URLSearchParams({ q })}`, { signal: controller.signal });
         const known = new Set(results.map((r) => r.symbol));
-        results = [...results, ...found.filter((r) => !known.has(r.symbol)).map((r) => ({ ...r, known: false }))];
+        results = [...results, ...found.filter((r) => !known.has(r.symbol)).map((r) => ({ ...r, known: isKnown(r.symbol) }))];
         if (active < 0 && results.length) active = 0;
         render(false);
       } catch (err) {
@@ -92,9 +97,9 @@ export function createSearch(form, input, list, { api, groups, onPick }) {
   // Enter: el resultado marcado o, si no hay, el ticker tal cual se escribió.
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    const typed = input.value.trim().toUpperCase();
+    const typed = yahooSymbol(input.value.trim().toUpperCase());
     if (!list.hidden && results[active]) pick(results[active]);
-    else if (typed) pick({ symbol: typed, known: groups().some((g) => g.items.some((i) => i.symbol === typed)) });
+    else if (typed) pick({ symbol: typed, known: isKnown(typed) });
   });
 
   list.addEventListener('mousedown', (e) => {

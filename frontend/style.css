@@ -262,6 +262,27 @@ select { max-width: 260px; }
 .lists-popover .actions { display: flex; gap: 4px; }
 .lists-popover button { height: 26px; padding: 0 8px; font-size: 12px; }
 button:disabled { opacity: .5; cursor: default; }
+.badge-count { display: inline-block; min-width: 16px; height: 16px; margin-left: 5px; padding: 0 4px; border-radius: 8px; background: var(--up); color: #fff; font-size: 11px; line-height: 16px; text-align: center; font-weight: 600; }
+.badge-count[hidden] { display: none; }
+.scan-popover { width: 460px; }
+.scan-popover .scan-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+.scan-popover .chips { display: flex; gap: 2px; }
+.scan-popover .chips button.active { background: var(--text, #131722); color: #fff; border-color: transparent; }
+.scan-popover h4 { margin: 10px 4px 0; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+.scan-popover h4.opportunity { color: var(--up); }
+.scan-popover h4.trigger { color: #e08e0b; }
+.scan-popover h4.no_reward { color: var(--muted); }
+.scan-popover h4 .count { font-weight: 400; color: var(--muted); }
+.scan-popover .help { margin: 2px 4px 4px; }
+.scan-popover li { display: grid; grid-template-columns: auto auto 1fr; column-gap: 6px; align-items: baseline; cursor: pointer; }
+.scan-popover li:hover { background: var(--hover); }
+.scan-popover .symbol { font-weight: 600; }
+.scan-popover .side { font-size: 11px; font-weight: 600; }
+.scan-popover .side.long { color: var(--up); }
+.scan-popover .side.short { color: var(--down); }
+.scan-popover .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
+.scan-popover .what { grid-column: 1 / -1; font-size: 12px; }
+.scan-popover .empty { margin: 8px 4px; color: var(--muted); }
 @media (max-width: 600px) {
   .lists-popover { position: fixed; top: 92px; left: 8px; right: 8px; width: auto; }
   /* En el celu el selector se achica para que entren Listas y Actualizar en la misma fila. */

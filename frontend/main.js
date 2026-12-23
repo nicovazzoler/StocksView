@@ -3,6 +3,7 @@ import { createViewer } from './chart.js';
 import { createEditor } from './editor.js';
 import { createLists } from './lists.js';
 import { createPanel } from './panel.js';
+import { createScan } from './scan.js';
 import { createSearch } from './search.js';
 
 const $ = (id) => document.getElementById(id);
@@ -285,6 +286,11 @@ $('remove-symbol').addEventListener('click', async () => {
   select('symbol', first);
   renderSymbols(groups);
   load();
+});
+
+createScan($('scan'), $('scan-button'), $('scan-badge'), {
+  api,
+  onPick: (symbol) => openSymbol(symbol, symbolGroups.some((g) => g.items.some((i) => i.symbol === symbol))),
 });
 
 createLists($('lists'), $('lists-button'), {
