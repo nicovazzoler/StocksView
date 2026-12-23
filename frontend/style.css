@@ -58,7 +58,17 @@ button:hover { background: var(--hover); }
 button.ghost { border-color: transparent; color: var(--muted); }
 button.ghost:hover { color: var(--text); }
 
-.add { display: flex; gap: 4px; margin: 0; }
+.add { display: flex; gap: 4px; margin: 0; position: relative; }
+#new-symbol { width: 190px; text-transform: none; }
+.search-results { position: absolute; top: 34px; left: 0; z-index: 10; width: 380px; max-height: 70vh; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: #fff; border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); }
+.search-results li { padding: 5px 8px; border-radius: 4px; }
+.search-results .section { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.search-results .empty { color: var(--muted); font-size: 12px; }
+.search-results .result { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; cursor: pointer; }
+.search-results .result.active, .search-results .result:hover { background: var(--hover); }
+.search-results .symbol { font-weight: 600; }
+.search-results .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.search-results .meta { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
 
 .segmented { gap: 0; }
 .segmented button { border-radius: 0; margin-left: -1px; }
@@ -147,6 +157,14 @@ button.ghost:hover { color: var(--text); }
 .counts-panel .step.ok .dot { background: var(--up); }
 .counts-panel .step.wait .dot { background: #f5a623; }
 .counts-panel .step.no .dot { background: var(--down); }
+.counts-panel .plan { margin: 8px 10px 4px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; }
+.counts-panel .plan.go { border-color: var(--up); background: rgba(34, 171, 148, 0.08); }
+.counts-panel .plan-title { font-weight: 600; margin-bottom: 4px; }
+.counts-panel .plan.go .plan-title { color: var(--up); }
+.counts-panel .plan .setup { font-weight: 400; color: var(--muted); font-size: 12px; }
+.counts-panel .plan table { border-collapse: collapse; font-size: 12px; line-height: 17px; }
+.counts-panel .plan td { padding: 1px 0; vertical-align: top; }
+.counts-panel .plan td.key { color: var(--muted); padding-right: 10px; white-space: nowrap; }
 .counts-panel .step.skipped .name, .counts-panel .step.pending .name { color: var(--muted); font-weight: 400; }
 .counts-panel .step.skipped .detail { display: none; }
 .counts-panel .counts li > button {
@@ -249,4 +267,6 @@ button:disabled { opacity: .5; cursor: default; }
   /* En el celu el selector se achica para que entren Listas y Actualizar en la misma fila. */
   select { min-width: 0; max-width: 120px; }
   input { width: 84px; }
+  #new-symbol { width: 120px; }
+  .search-results { position: fixed; top: 92px; left: 8px; right: 8px; width: auto; }
 }

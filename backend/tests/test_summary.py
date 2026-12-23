@@ -79,3 +79,34 @@ def test_una_lectura_lejos_no_es_duda():
     chain = levels(first)
     chain[TF.D1] = Level(tf=TF.D1, counts=[first, second])
     assert build(chain).doubts == []
+
+
+def chain_in_the_2():
+    """1D en la 3; 4h en la 2 de un impulso alcista (setup de onda 3); abajo terminando."""
+    zone = Zone(low=104, high=106, label="Fin de la 2", start=0)
+    return levels(
+        fake("impulse", "up", "wave_3"),
+        fake("impulse", "up", "wave_2", zone=zone),  # la 1: 100 → 110
+        fake("abc", "down", "wave_C"),
+        fake("impulse", "down", "wave_5"),
+    )
+
+
+def test_con_los_5_pasos_en_verde_es_una_oportunidad_con_stop_y_objetivo():
+    trigger = Trigger(high=pivot(105.8, "high"), low=pivot(105.0, "low"), close=106.0)
+
+    text = build(chain_in_the_2(), trigger, 106.0)
+
+    assert text.headline == "Oportunidad de compra (largo) · los 5 pasos en verde"
+    assert "stop 100,00 y objetivo 122,18" in text.next
+    assert "La mitad sale en 116,00" in text.next
+    assert "Si pasa 110,00, el stop va a la entrada" in text.next
+
+
+def test_antes_del_gatillo_ya_dice_stop_y_objetivo():
+    trigger = Trigger(high=pivot(106.5, "high"), low=pivot(105.0, "low"), close=106.0)
+
+    text = build(chain_in_the_2(), trigger, 106.0)
+
+    assert "Que 5m supere 106,50" in text.next
+    assert "Si rompe: stop 100,00" in text.next

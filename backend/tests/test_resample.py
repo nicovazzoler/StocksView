@@ -1,6 +1,6 @@
 from conftest import candle, ts
 
-from app.data.markets import US
+from app.data.markets import CRYPTO, US
 from app.data.resample import resample_4h
 
 
@@ -41,3 +41,10 @@ def test_media_rueda_da_una_sola_vela():
 def test_dias_distintos_no_se_mezclan():
     candles = hourly("2026-12-14", "14:30", 7) + hourly("2026-12-15", "14:30", 7)
     assert len(resample_4h(candles, US)) == 4
+
+
+def test_cripto_corta_cada_4_horas_desde_las_0_utc_todos_los_dias():
+    # Un sábado entero: 24 velas de 1h desde las 0 UTC.
+    result = resample_4h(hourly("2026-12-19", "00:00", 24), CRYPTO)
+
+    assert [c.time for c in result] == [ts(f"2026-12-19 {h:02d}:00") for h in range(0, 24, 4)]

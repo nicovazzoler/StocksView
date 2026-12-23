@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 
-from app.engine.method import SIDE_WORD, money
+from app.engine.method import SIDE_WORD, money, shares
 from app.engine.mtf import CHAIN, WAVE_NAMES
 from app.models import Count, Level, Method, Summary, Timeframe, Trigger
 
@@ -45,8 +45,11 @@ def pct_away(price: float, level: float) -> str:
 def headline(method: Method) -> str:
     side = f"Solo {SIDE_WORD[method.side]}" if method.side else "No opero"
     stop = next((s for s in method.steps if s.status in STATUS_WORD), None)
+    if stop is None and method.plan:
+        what = "compra (largo)" if method.side == "long" else "venta (corto)"
+        return f"Oportunidad de {what} · los 5 pasos en verde"
     if stop is None:
-        return f"{side} · los 4 pasos en verde: falta definir el riesgo"
+        return f"{side} · los 5 pasos en verde"
     return f"{side} · paso {stop.number}, {SHORT_NAMES[stop.number]}: {STATUS_WORD[stop.status]}"
 
 
@@ -117,8 +120,21 @@ def distances(
 def next_step(method: Method, trigger: Trigger | None, price: float | None) -> str:
     """Qué tendría que pasar para que el semáforo avance."""
     stop = next((s for s in method.steps if s.status in STATUS_WORD), None)
+    plan = method.plan
+    if stop is None and plan:
+        text = (
+            f"Entrar con {shares(plan.shares)} {plan.units} cerca de {money(plan.entry)}, "
+            f"stop {money(plan.stop)} y objetivo {money(plan.target)}."
+        )
+        if plan.partial is not None:
+            text += f" La mitad sale en {money(plan.partial)}."
+        if plan.breakeven is not None:
+            text += f" Si pasa {money(plan.breakeven)}, el stop va a la entrada."
+        return text
     if stop is None:
-        return "Se cumplen los 4 pasos: queda definir stop, objetivo y tamaño con el plan."
+        return "Se cumplen los 5 pasos."
+    if stop.number == 5:
+        return f"Este setup no da: {lower(stop.detail)}"
     if stop.number == 1:
         return "Nada por ahora: esperar a que 1D arranque una tendencia nueva."
     if stop.number == 2:
@@ -136,7 +152,14 @@ def next_step(method: Method, trigger: Trigger | None, price: float | None) -> s
         pivot = trigger.high if method.side == "long" else trigger.low
     if pivot and price:
         verb = "supere" if method.side == "long" else "pierda"
-        return f"Que 5m {verb} {money(pivot.price)} (a {pct_away(price, pivot.price)})."
+        text = f"Que 5m {verb} {money(pivot.price)} (a {pct_away(price, pivot.price)})."
+        if plan:
+            rr = f"{plan.reward_risk:.1f}".replace(".", ",")
+            text += (
+                f" Si rompe: stop {money(plan.stop)}, objetivo {money(plan.target)}, "
+                f"paga {rr} veces el riesgo."
+            )
+        return text
     return f"Esperar el gatillo: {lower(stop.detail)}"
 
 

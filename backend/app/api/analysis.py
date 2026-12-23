@@ -5,6 +5,7 @@ from pydantic import BaseModel
 
 from app.api.common import clean_symbol, get_service
 from app.config import settings
+from app.data.markets import is_crypto
 from app.data.provider import ProviderError
 from app.data.service import CandleService
 from app.engine import method, summary
@@ -153,7 +154,15 @@ def get_mtf(
     levels = {tf: level for tf, (_, level) in chain.items()}
     trigger = minor_levels(series[TF.M5], atr_len, atr_mult) if TF.M5 in series else None
     price = trigger.close if trigger else (series[TF.M15][-1].close if series.get(TF.M15) else None)
-    result = method.evaluate(levels, trigger, price, settings.wave_guides)
+    result = method.evaluate(
+        levels,
+        trigger,
+        price,
+        settings.wave_guides,
+        series=series,
+        rules=settings.trading,
+        units="unidades" if is_crypto(symbol) else "acciones",
+    )
     return MtfResponse(
         symbol=symbol,
         atr_len=atr_len,

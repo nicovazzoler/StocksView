@@ -1,15 +1,17 @@
 """El método de 5 pasos del plan de trading, aplicado a los conteos de arriba hacia abajo.
 
 Siempre en orden: el primer paso que no da "ok" corta, y los que siguen quedan sin mirar.
-El paso 5 (stop, objetivo y riesgo) queda pendiente hasta que se defina con el plan.
+El plan del paso 5 (entrada, stop, objetivo, tamaño) se arma apenas el precio está en la
+zona, así se ve qué pasaría si rompe el gatillo.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 
-from app.config import WaveGuides
+from app.config import TradingRules, WaveGuides
+from app.engine import risk
 from app.engine.fib import pct, pct_range, ratio
 from app.engine.mtf import WAVE_NAMES
-from app.models import Count, Level, Method, Step, Timeframe, Trigger, Zone
+from app.models import Candle, Count, Level, Method, Step, Timeframe, TradePlan, Trigger, Zone
 
 TF = Timeframe
 NAMES = (
@@ -31,11 +33,20 @@ def evaluate(
     trigger: Trigger | None,
     price: float | None,
     guides: WaveGuides | None = None,
+    series: Mapping[Timeframe, Sequence[Candle]] | None = None,
+    rules: TradingRules | None = None,
+    units: str = "acciones",
 ) -> Method:
-    """En qué paso está el gráfico y dónde corta. `price` es el último cierre."""
+    """En qué paso está el gráfico y dónde corta. `price` es el último cierre.
+
+    `series` son las velas de cada temporalidad: el paso 5 busca ahí el extremo de la onda
+    en curso, que todavía no es un pivote del conteo.
+    """
     guides = guides or WaveGuides()
+    rules = rules or TradingRules()
     side: str | None = None
     setup: Count | None = None
+    trade: TradePlan | None = None
     results: list[tuple[str, str]] = []
 
     def step1() -> tuple[str, str]:
@@ -49,12 +60,21 @@ def evaluate(
         return status, detail
 
     def step3() -> tuple[str, str]:
-        return zone_check(setup, price, guides)
+        nonlocal trade
+        status, detail = zone_check(setup, price, guides)
+        if status == "ok" and side and setup and price is not None:
+            tf = setup_tf(levels, setup)
+            candles = (series or {}).get(tf, []) if tf else []
+            trade = risk.plan(side, setup, tf, candles, trigger, price, rules, units)
+        return status, detail
 
     def step4() -> tuple[str, str]:
         return trigger_check(trigger, side)
 
-    checks: list[Callable[[], tuple[str, str]]] = [step1, step2, step3, step4]
+    def step5() -> tuple[str, str]:
+        return risk_check(trade, rules)
+
+    checks: list[Callable[[], tuple[str, str]]] = [step1, step2, step3, step4, step5]
     cut = False
     for check in checks:
         if cut:
@@ -63,16 +83,54 @@ def evaluate(
         status, detail = check()
         results.append((status, detail))
         cut = status != "ok"
-    results.append(
-        ("skipped", "No se mira: cortó en un paso anterior.")
-        if cut
-        else ("pending", "El stop y el objetivo se definen más adelante, con el plan de trading.")
-    )
     steps = [
         Step(number=i + 1, name=name, status=status, detail=detail)
         for i, (name, (status, detail)) in enumerate(zip(NAMES, results, strict=True))
     ]
-    return Method(side=side, steps=steps, setup=setup)
+    return Method(side=side, steps=steps, setup=setup, plan=trade)
+
+
+def setup_tf(levels: Mapping[Timeframe, Level], setup: Count) -> Timeframe | None:
+    return next(
+        (tf for tf, lv in levels.items() if lv.counts and lv.counts[0].id == setup.id), None
+    )
+
+
+def risk_check(trade: TradePlan | None, rules: TradingRules) -> tuple[str, str]:
+    """Paso 5: el objetivo tiene que pagar el riesgo y la posición entrar en la palanca."""
+    if trade is None:
+        return "no", "El plan no tiene stop ni objetivo para este setup."
+    if trade.shares <= 0:
+        return "no", f"El precio ya pasó el stop ({money(trade.stop)}): el setup se invalidó."
+    if trade.reward_risk < rules.min_reward_risk:
+        return (
+            "no",
+            f"El objetivo {money(trade.target)} paga {times(trade.reward_risk)} el riesgo: "
+            f"menos de {times(rules.min_reward_risk)}, no entro.",
+        )
+    limit = rules.capital * rules.max_leverage
+    if trade.notional > limit:
+        return (
+            "no",
+            f"Stop muy cerca: la posición daría {money(trade.notional)} USD, "
+            f"más que {money(limit)} (x{rules.max_leverage:g}).",
+        )
+    return (
+        "ok",
+        f"Stop {money(trade.stop)}, objetivo {money(trade.target)}: paga "
+        f"{times(trade.reward_risk)} el riesgo. {shares(trade.shares)} {trade.units} "
+        f"({money(trade.notional)} USD) arriesgando {money(trade.risk_usd)} USD.",
+    )
+
+
+def times(x: float) -> str:
+    return f"{x:.1f}".replace(".", ",") + " veces"
+
+
+def shares(x: float) -> str:
+    if x < 1:
+        return f"{x:.4g}".replace(".", ",")
+    return f"{x:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".").removesuffix(",00")
 
 
 def trend(daily: Level | None) -> tuple[str, str, str | None]:

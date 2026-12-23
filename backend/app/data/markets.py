@@ -1,6 +1,7 @@
 """Horarios de rueda por mercado. No contempla feriados: un feriado cuenta como
 día hábil y, como mucho, se pide a Yahoo una vez de más."""
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -8,6 +9,7 @@ from zoneinfo import ZoneInfo
 MON_FRI = frozenset(range(5))
 # Arabia Saudita opera de domingo a jueves.
 SUN_THU = frozenset({6, 0, 1, 2, 3})
+EVERY_DAY = frozenset(range(7))
 
 
 @dataclass(frozen=True)
@@ -46,6 +48,10 @@ US = _market("US", "America/New_York", "09:30", "16:00")
 B3 = _market("B3", "America/Sao_Paulo", "10:00", "18:00")
 BYMA = _market("BYMA", "America/Argentina/Buenos_Aires", "11:00", "17:00")
 TSE = _market("Tokio", "Asia/Tokyo", "09:00", "15:30")
+# Las cripto operan siempre. La "rueda" va de 0 a 24 UTC: las velas de 4h cortan en 0, 4, 8…
+CRYPTO = Market("Cripto", ZoneInfo("UTC"), time.min, time.max, EVERY_DAY)
+# En Yahoo, una cripto es "BTC-USD". BRK-B también lleva guion, pero no termina en una moneda.
+CRYPTO_RE = re.compile(r"-(USD|USDT|USDC|EUR|BTC|ETH)$")
 
 # Sufijo de Yahoo → mercado. Sin sufijo (o uno que no está) se toma EE. UU.
 SUFFIXES = {
@@ -86,8 +92,14 @@ INDICES = {"^BVSP": B3, "^MERV": BYMA, "^N225": TSE} | {
 }  # fmt: skip
 
 
+def is_crypto(symbol: str) -> bool:
+    return bool(CRYPTO_RE.search(symbol.upper()))
+
+
 def market_for(symbol: str) -> Market:
     symbol = symbol.upper()
+    if is_crypto(symbol):
+        return CRYPTO
     if symbol in INDICES:
         return INDICES[symbol]
     dot = symbol.rfind(".")

@@ -18,6 +18,7 @@ const MA20 = '#2962ff';
 const MA50 = '#ff9800';
 const TRIGGER = '#0097a7';
 const MARK = '#f5a623';
+const ENTRY = '#2962ff';
 // A cuántos píxeles de un pivote cuenta un toque como "sobre el pivote".
 const HIT_PX = 14;
 const INTRADAY = new Set(['4h', '1h', '15m', '5m']);
@@ -90,6 +91,7 @@ export function createViewer(container, legend) {
   const zigzag = createZigzag(chart, priceFormat);
   const count = createCount(chart, priceFormat);
   let triggerLines = [];
+  let planLines = [];
   let zigzagLabel = '';
   let pivots = [];
   const markers = [createSeriesMarkers(series.candles, []), createSeriesMarkers(series.bars, [])];
@@ -160,8 +162,29 @@ export function createViewer(container, legend) {
     }
   }
 
+  // Paso 5: entrada, stop y objetivo del setup. Son precios, así que se ven en cualquier
+  // temporalidad.
+  function setPlan(plan) {
+    for (const [s, line] of planLines) s.removePriceLine(line);
+    planLines = [];
+    if (!plan) return;
+    const lines = [
+      [plan.entry, ENTRY, plan.triggered ? 'Entrada' : 'Entrada si rompe', LineStyle.Solid],
+      [plan.stop, DOWN, 'Stop', LineStyle.Solid],
+      [plan.target, UP, 'Objetivo', LineStyle.Solid],
+      [plan.partial, UP, 'Parcial', LineStyle.Dashed],
+    ];
+    for (const [value, color, title, lineStyle] of lines) {
+      if (value == null) continue;
+      for (const s of [series.candles, series.bars]) {
+        planLines.push([s, s.createPriceLine({ price: value, color, lineWidth: 2, lineStyle, axisLabelVisible: true, title })]);
+      }
+    }
+  }
+
   return {
     setTrigger,
+    setPlan,
 
     setData(data, newSymbol, newTf) {
       const sameView = newSymbol === symbol && newTf === tf;

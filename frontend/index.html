@@ -11,8 +11,9 @@
     <div class="group">
       <select id="symbol" aria-label="Acción"></select>
       <form id="add-symbol" class="add">
-        <input id="new-symbol" placeholder="Agregar (ej. MSFT)" autocomplete="off" spellcheck="false">
-        <button type="submit" title="Agregar a la lista">+</button>
+        <input id="new-symbol" placeholder="Buscar (ej. bitcoin, MSFT)" autocomplete="off" spellcheck="false" role="combobox" aria-controls="search-results">
+        <button type="submit" title="Abrir o agregar a Mis símbolos">+</button>
+        <ul id="search-results" class="search-results" role="listbox" hidden></ul>
       </form>
       <button id="remove-symbol" class="ghost" title="Quitar de Mis símbolos">Quitar</button>
       <div class="lists-wrap">

@@ -38,6 +38,15 @@ class WaveGuides(BaseModel):
     alternation_gap: float = 0.25
 
 
+class TradingRules(BaseModel):
+    """Lo del plan de trading que fija el tamaño de cada operación."""
+
+    capital: float = 7000.0
+    risk_pct: float = 0.01  # riesgo por operación, sobre el capital
+    max_leverage: float = 3.0  # la posición no puede pasar capital × palanca
+    min_reward_risk: float = 2.0  # el objetivo tiene que dar al menos esto por cada 1 de riesgo
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="STOCKSVIEW_", env_file=".env", extra="ignore")
 
@@ -46,6 +55,7 @@ class Settings(BaseSettings):
     # Se cargan solo si la lista está vacía (primer arranque).
     default_symbols: list[str] = ["AAPL", "NU", "EWZ"]
     wave_guides: WaveGuides = WaveGuides()
+    trading: TradingRules = TradingRules()
     # Con los dos cargados, la app pide usuario y contraseña (ver app/auth.py).
     auth_user: str = ""
     auth_password: str = ""

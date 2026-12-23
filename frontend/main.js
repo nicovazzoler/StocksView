@@ -3,6 +3,7 @@ import { createViewer } from './chart.js';
 import { createEditor } from './editor.js';
 import { createLists } from './lists.js';
 import { createPanel } from './panel.js';
+import { createSearch } from './search.js';
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -66,7 +67,7 @@ function markActive(groupId, attr, value) {
   for (const b of $(groupId).querySelectorAll('button')) b.classList.toggle('active', b.dataset[attr] === value);
 }
 
-const KIND = { index: 'Índice', etf: 'ETF' };
+const KIND = { index: 'Índice', etf: 'ETF', crypto: 'Cripto' };
 
 // `groups` viene de /api/symbols: "Mis símbolos" y una entrada por lista (país, top mundial).
 function renderSymbols(groups) {
@@ -182,13 +183,17 @@ async function loadMethod() {
   const id = ++methodId;
   const { symbol, atrMult } = state;
   // El semáforo de otra acción no sirve mientras llega el nuevo.
-  if (symbol !== methodSymbol) panel.setMethod(null);
+  if (symbol !== methodSymbol) {
+    panel.setMethod(null);
+    viewer.setPlan(null);
+  }
   methodSymbol = symbol;
   try {
     const params = new URLSearchParams({ symbol, atr_mult: atrMult });
     const data = await api(`/analysis/mtf?${params}`, { signal: fresh('mtf') });
     if (id !== methodId || symbol !== state.symbol) return;
     panel.setMethod(data.method, data.summary);
+    viewer.setPlan(data.method.plan);
   } catch (err) {
     if (id === methodId) setStatus(`<span class="warning">Método: ${err.message}</span>`);
   }
@@ -240,6 +245,7 @@ $('counts-on').addEventListener('change', (e) => {
   localStorage.setItem('counts', state.counts ? 'on' : 'off');
   viewer.setCountVisible(state.counts);
   panel.setVisible(state.counts);
+  if (!state.counts) viewer.setPlan(null);
   loadAnalysis();
   loadMethod();
 });
@@ -254,21 +260,22 @@ $('zz-mult').addEventListener('input', (e) => {
   multTimer = setTimeout(() => { loadAnalysis(); loadMethod(); }, 250);
 });
 
-$('add-symbol').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const symbol = $('new-symbol').value.trim().toUpperCase();
-  if (!symbol) return;
+// Lo que ya está en alguna lista se abre; lo nuevo se suma a "Mis símbolos" y se abre.
+async function openSymbol(symbol, known) {
   try {
-    const symbols = await api('/symbols', {
+    const groups = known ? symbolGroups : await api('/symbols', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol }),
     });
-    $('new-symbol').value = '';
     select('symbol', symbol);
-    renderSymbols(symbols);
+    renderSymbols(groups);
     load();
   } catch (err) {
     setStatus(`<span class="warning">${err.message}</span>`);
   }
+}
+
+createSearch($('add-symbol'), $('new-symbol'), $('search-results'), {
+  api, groups: () => symbolGroups, onPick: openSymbol,
 });
 
 $('remove-symbol').addEventListener('click', async () => {

@@ -109,6 +109,9 @@ class YahooLists:
             }
         return out
 
+    def search(self, query: str) -> list[dict]:
+        return yf.Search(query, max_results=10, news_count=0, timeout=10, raise_errors=True).quotes
+
     def usd_rates(self, currencies: Iterable[str]) -> dict[str, float]:
         out = {}
         for cur in currencies:

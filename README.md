@@ -39,6 +39,7 @@ uv run scripts/probar_yahoo.py
 | `GET /api/symbols` | Los símbolos agrupados: "Mis símbolos" y una entrada por lista |
 | `POST /api/symbols` | Agrega uno a "Mis símbolos": `{"symbol": "MSFT"}` |
 | `DELETE /api/symbols/{symbol}` | Lo quita de "Mis símbolos" (las velas quedan en la base) |
+| `GET /api/search?q=bitcoin` | Busca en Yahoo: acciones, ETF, índices y cripto |
 | `GET /api/lists` | Las listas que se pueden armar y cuáles ya están |
 | `POST /api/lists/{id}` | Arma o vuelve a armar una lista con lo que dice Yahoo hoy (tarda unos segundos) |
 | `DELETE /api/lists/{id}` | Quita la lista |
@@ -108,7 +109,21 @@ da verde corta (rojo = no, amarillo = todavía no).
 3. **Zona de Fibonacci:** el precio tiene que estar en la zona de la corrección de mayor grado
    que encontró el paso 2 (o, si la C ya terminó, la C tiene que medir 100–161,8% de la A).
 4. **Gatillo (5m):** romper el último máximo menor (largos) o mínimo menor (cortos).
-5. **Riesgo:** pendiente. El stop, el objetivo y el tamaño se definen con el plan de trading.
+5. **Riesgo:** el objetivo tiene que pagar al menos 2 veces el riesgo y la posición no puede
+   pasar capital × palanca (7.000 × 3 = 21.000 USD). El tamaño sale de arriesgar el 1% del
+   capital (70 USD): acciones = 70 ÷ distancia de la entrada al stop.
+
+Con los 5 en verde, el resumen dice **Oportunidad de compra** (o de venta) y el gráfico marca
+entrada, stop y objetivo. El plan aparece desde el paso 3, con "entrada si rompe" el gatillo.
+
+| Setup (según la corrección del paso 2) | Stop | Objetivo |
+|---|---|---|
+| Final de la 2 (onda 3) | inicio de la 1 | 161,8% de la 1 desde el final de la 2; la mitad sale en 100%. Al pasar el final de la 1, stop a la entrada |
+| Final de la 4 (onda 5) | final de la 2 | la 5 igual a la 1 desde el final de la 4 (el plan no fija este objetivo) |
+| Final de una corrección (C o tramo en contra) | extremo de la corrección | volver al extremo anterior de la tendencia |
+
+En cortos, todo espejado. Capital, riesgo, palanca y relación mínima están en
+`TradingRules` (`backend/app/config.py`).
 
 Todavía no reconoce la ruptura de un triángulo (llega con los patrones extra de la fase 7).
 
@@ -123,6 +138,10 @@ ranking:
   España, Italia, Países Bajos, Corea del Sur, Hong Kong, Taiwán e India.
 - **Top 50 mundial:** las más grandes del mundo pasadas a dólares, con el ticker de EE. UU.
   si la empresa tiene uno (TSM y no 2330.TW).
+- **Cripto:** lista fija (BTC, ETH, SOL, XRP, BNB, DOGE, ADA contra el dólar), sin
+  screener. Las cripto operan las 24 horas todos los días: se piden a Yahoo también el fin de
+  semana y las velas de 4h cortan en 0, 4, 8… UTC. El tamaño del paso 5 va en unidades, con
+  fracciones.
 
 Cómo se eligen:
 
@@ -142,8 +161,13 @@ Límites conocidos:
   locales grandes, y no hay un dato barato que las separe bien.
 
 Las listas por defecto se arman en segundo plano la primera vez que arranca la app. Si Yahoo
-falla, se agregan desde el panel. "Mis símbolos" son los que agregás a mano con **+**; los de
-las listas se sacan quitando la lista.
+falla, se agregan desde el panel. "Mis símbolos" son los que agregás a mano; los de las
+listas se sacan quitando la lista.
+
+**Buscador.** El cuadro del toolbar busca por ticker o por nombre ("bitcoin", "petrobras"):
+primero en tus listas y después en Yahoo. Lo que ya está se abre; lo nuevo se suma a "Mis
+símbolos". Enter sin resultado marcado agrega el ticker tal cual. **Quitar** saca el símbolo
+abierto de "Mis símbolos".
 
 ## Resumen
 
