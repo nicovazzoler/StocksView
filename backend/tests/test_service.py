@@ -1,3 +1,5 @@
+import threading
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -98,3 +100,64 @@ def test_un_split_nuevo_corrige_las_velas_guardadas(service, provider, clock, ca
     service.refresh("AAPL", Timeframe.D1)
 
     assert cache.get("AAPL", M5)[0].close == 100
+
+
+def test_sin_esperar_devuelve_lo_guardado_y_pide_por_detras(service, provider, clock, later):
+    provider.candles = [candle(ts("2026-12-14 14:30"))]
+    service.get("AAPL", M5)
+    clock.now += 120
+    provider.candles.append(candle(ts("2026-12-14 15:00"), price=101))
+
+    first = service.get("AAPL", M5, wait=False)
+    again = service.get("AAPL", M5, wait=False)
+
+    assert first.source == "cache" and first.refreshing
+    assert len(first.candles) == 1
+    # El segundo no encola otro pedido: ya hay uno en camino.
+    assert again.refreshing and len(later.jobs) == 1
+    assert len(provider.calls) == 1
+    later.run()
+    done = service.get("AAPL", M5, wait=False)
+    assert len(provider.calls) == 2
+    assert not done.refreshing and len(done.candles) == 2
+
+
+def test_sin_esperar_avisa_si_el_pedido_de_atras_fallo(service, provider, clock, later):
+    provider.candles = [candle(ts("2026-12-14 14:30"))]
+    service.get("AAPL", M5)
+    clock.now += 120
+    provider.error = "429 Too Many Requests"
+    service.get("AAPL", M5, wait=False)
+    later.run()
+
+    result = service.get("AAPL", M5, wait=False)
+
+    assert not result.refreshing
+    assert "429" in result.warning
+
+
+def test_sin_velas_guardadas_espera_a_yahoo(service, provider, later):
+    provider.candles = [candle(ts("2026-12-14 14:30"))]
+
+    result = service.get("AAPL", M5, wait=False)
+
+    assert result.source == "yahoo" and len(result.candles) == 1
+    assert not later.jobs
+
+
+def test_dos_pedidos_a_la_vez_de_la_misma_serie_van_una_vez_a_yahoo(service, provider):
+    provider.candles = [candle(ts("2026-12-14 14:30"))]
+    slow = provider.fetch
+
+    def fetch(*args):
+        time.sleep(0.2)
+        return slow(*args)
+
+    provider.fetch = fetch
+    threads = [threading.Thread(target=service.get, args=("AAPL", M5)) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert len(provider.calls) == 1

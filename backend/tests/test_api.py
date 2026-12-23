@@ -254,3 +254,14 @@ def test_cada_pedido_dice_cuanto_tardo_y_cuanto_fue_yahoo(client, provider):
     assert "1 pedidos a Yahoo" in first.headers["server-timing"]
     # La segunda sale de la base.
     assert "0 pedidos a Yahoo" in again.headers["server-timing"]
+
+
+def test_las_velas_no_esperan_a_yahoo_si_hay_guardadas(client, provider, clock, later):
+    provider.candles = [candle(ts("2026-12-14 15:00"), price=100)]
+    client.get("/api/candles?symbol=AAPL&tf=5m")
+    clock.now += 120
+
+    body = client.get("/api/candles?symbol=AAPL&tf=5m").json()
+
+    assert body["source"] == "cache" and body["refreshing"]
+    assert len(later.jobs) == 1

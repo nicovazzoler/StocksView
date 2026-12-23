@@ -66,6 +66,26 @@ def clock() -> Clock:
     return Clock("2026-12-14 15:00")
 
 
+class Later:
+    """Junta los pedidos a Yahoo que van por detrás, para correrlos cuando el test quiera."""
+
+    def __init__(self):
+        self.jobs: list = []
+
+    def __call__(self, job) -> None:
+        self.jobs.append(job)
+
+    def run(self) -> None:
+        jobs, self.jobs = self.jobs, []
+        for job in jobs:
+            job()
+
+
 @pytest.fixture
-def service(cache, provider, clock) -> CandleService:
-    return CandleService(cache, provider, clock)
+def later() -> Later:
+    return Later()
+
+
+@pytest.fixture
+def service(cache, provider, clock, later) -> CandleService:
+    return CandleService(cache, provider, clock, run_later=later)
