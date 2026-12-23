@@ -40,8 +40,19 @@ let multTimer = null;
 let symbolGroups = [];
 let shownKey = null;
 
-async function api(path, options) {
-  const res = await fetch(`/api${path}`, options);
+const API_TIMEOUT_MS = 30_000;
+
+// Un pedido que no vuelve en API_TIMEOUT_MS se corta con un aviso en vez de quedar colgado.
+// `signal` cancela pedidos de un gráfico que ya no está en pantalla.
+async function api(path, { signal, ...options } = {}) {
+  const timeout = AbortSignal.timeout(API_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(`/api${path}`, { ...options, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
+  } catch (err) {
+    if (timeout.aborted) throw new Error(`el servidor no respondió en ${API_TIMEOUT_MS / 1000} s`);
+    throw err;
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.detail || `Error ${res.status}`);
   return body;
@@ -73,13 +84,26 @@ function renderSymbols(groups) {
   $('remove-symbol').disabled = !mine?.items.some((i) => i.symbol === state.symbol);
 }
 
-async function load({ refresh = false } = {}) {
+// Mientras Yahoo trae velas por detrás, se vuelve a pedir cada tanto, como mucho POLL_MAX veces.
+const POLL_MS = 2000;
+const POLL_MAX = 30;
+let pollTimer = null;
+// Uno por tipo de pedido: al pedir el gráfico nuevo se cancela lo que quedaba del anterior.
+const inFlight = {};
+function fresh(kind) {
+  inFlight[kind]?.abort();
+  inFlight[kind] = new AbortController();
+  return inFlight[kind].signal;
+}
+
+async function load({ refresh = false, poll = 0 } = {}) {
   const id = ++requestId;
+  clearTimeout(pollTimer);
   const { symbol, tf } = state;
-  setStatus(`Cargando ${symbol} ${tf}…`);
+  if (!poll) setStatus(`Cargando ${symbol} ${tf}…`);
   try {
     const params = new URLSearchParams({ symbol, tf, refresh });
-    const data = await api(`/candles?${params}`);
+    const data = await api(`/candles?${params}`, { signal: fresh('candles') });
     if (id !== requestId) return; // llegó tarde: el usuario ya cambió de gráfico
     viewer.setData(data.candles, symbol, tf);
     const last = data.candles.at(-1);
@@ -87,13 +111,14 @@ async function load({ refresh = false } = {}) {
       `${data.candles.length} velas`,
       last ? `última ${(INTRADAY.has(tf) ? clock : day).format(last.time * 1000)}` : 'sin velas',
       data.last_fetch ? `Yahoo ${clock.format(data.last_fetch * 1000)}` : null,
-      data.source === 'cache' ? 'desde la base' : 'recién bajadas',
+      data.refreshing ? 'actualizando con Yahoo…' : data.source === 'cache' ? 'desde la base' : 'recién bajadas',
       data.market_open ? 'mercado abierto' : 'mercado cerrado',
       'hora UTC',
     ].filter(Boolean);
     const warning = data.warning ? ` · <span class="warning">Yahoo falló, se muestra lo guardado: ${data.warning}</span>` : '';
     setStatus(parts.join(' · ') + warning);
     scheduleAuto(data.market_open);
+    if (data.refreshing && poll < POLL_MAX) pollTimer = setTimeout(() => load({ poll: poll + 1 }), POLL_MS);
     loadAnalysis();
     loadMethod();
   } catch (err) {
@@ -117,7 +142,7 @@ async function loadAnalysis() {
   const { symbol, tf, atrMult } = state;
   try {
     const params = new URLSearchParams({ symbol, tf, atr_mult: atrMult });
-    const data = await api(`/analysis?${params}`);
+    const data = await api(`/analysis?${params}`, { signal: fresh('analysis') });
     if (id !== analysisId || symbol !== state.symbol || tf !== state.tf) return;
     zigzagMult = data.zigzag_mult;
     viewer.setPivots(data.pivots, zigzagLabel());
@@ -146,7 +171,7 @@ async function loadMethod() {
   methodSymbol = symbol;
   try {
     const params = new URLSearchParams({ symbol, atr_mult: atrMult });
-    const data = await api(`/analysis/mtf?${params}`);
+    const data = await api(`/analysis/mtf?${params}`, { signal: fresh('mtf') });
     if (id !== methodId || symbol !== state.symbol) return;
     panel.setMethod(data.method, data.summary);
   } catch (err) {

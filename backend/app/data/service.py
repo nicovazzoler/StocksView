@@ -1,8 +1,10 @@
 """Decide cuándo pedirle velas a Yahoo y cuándo alcanza con la base."""
 
 import logging
+import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -30,6 +32,8 @@ class CandlesResult:
     source: str  # "cache" o "yahoo"
     last_fetch: int | None
     warning: str | None = None
+    # Se devolvió lo guardado y Yahoo se está consultando por detrás.
+    refreshing: bool = False
 
 
 class CandleService:
@@ -38,10 +42,16 @@ class CandleService:
         cache: CandleCache,
         provider: CandleProvider,
         clock: Callable[[], float] = time.time,
+        run_later: Callable[[Callable[[], None]], object] | None = None,
     ):
         self.cache = cache
         self.provider = provider
         self.clock = clock
+        # Dos hilos: alcanza para el gráfico y el semáforo sin que Yahoo nos tome por un bot.
+        self.run_later = run_later or ThreadPoolExecutor(2, thread_name_prefix="yahoo").submit
+        self._guard = threading.Lock()
+        self._locks: dict[tuple[str, Timeframe], threading.Lock] = {}
+        self._pending: set[tuple[str, Timeframe]] = set()
 
     def get(
         self,
@@ -51,15 +61,28 @@ class CandleService:
         end: int | None = None,
         limit: int | None = None,
         force: bool = False,
+        wait: bool = True,
     ) -> CandlesResult:
+        """Velas de la base, pidiéndole antes a Yahoo lo que falte.
+
+        Con `wait=False`, si ya hay velas guardadas se devuelven sin esperar a Yahoo y el
+        pedido sigue por detrás: cambiar de gráfico no queda colgado de un Yahoo lento.
+        """
         # La 4h no existe en Yahoo: se guarda la 1h y se arma al leer.
         base_tf = Timeframe.H1 if tf is Timeframe.H4 else tf
-        source, warning = "cache", None
-        try:
-            if self.refresh(symbol, base_tf, force=force):
-                source = "yahoo"
-        except ProviderError as exc:
-            warning = str(exc)
+        source, warning, refreshing = "cache", None, False
+        saved = self.cache.last_time(symbol, base_tf) is not None
+        if saved and not wait and not force:
+            refreshing = self._refresh_later(symbol, base_tf)
+            attempt = self.cache.last_attempt(symbol, base_tf)
+            if attempt and not attempt.ok and not refreshing:
+                warning = attempt.error
+        else:
+            try:
+                if self.refresh(symbol, base_tf, force=force):
+                    source = "yahoo"
+            except ProviderError as exc:
+                warning = str(exc)
 
         if tf is Timeframe.H4:
             # El límite se aplica después de agrupar: 4 velas de 1h por cada 4h, con margen.
@@ -73,10 +96,42 @@ class CandleService:
 
         if not candles and warning:
             raise ProviderError(warning)
-        return CandlesResult(candles, source, self.cache.last_success(symbol, base_tf), warning)
+        last = self.cache.last_success(symbol, base_tf)
+        return CandlesResult(candles, source, last, warning, refreshing)
+
+    def _refresh_later(self, symbol: str, tf: Timeframe) -> bool:
+        """Encola el pedido a Yahoo si hace falta. Devuelve True si hay uno en camino."""
+        key = (symbol, tf)
+        now = datetime.fromtimestamp(self.clock(), UTC)
+        with self._guard:
+            if key in self._pending:
+                return True
+            if not self._is_stale(symbol, tf, now):
+                return False
+            self._pending.add(key)
+
+        def run() -> None:
+            try:
+                self.refresh(symbol, tf)
+            except ProviderError:
+                pass  # ya quedó en fetch_log y en el log
+            finally:
+                with self._guard:
+                    self._pending.discard(key)
+
+        self.run_later(run)
+        return True
 
     def refresh(self, symbol: str, tf: Timeframe, force: bool = False) -> bool:
         """Pide a Yahoo si hace falta. Devuelve True si pidió."""
+        with self._guard:
+            lock = self._locks.setdefault((symbol, tf), threading.Lock())
+        # Si otro pedido ya está trayendo esta serie, se espera a que termine y, como
+        # quedó al día, no se repite.
+        with lock:
+            return self._refresh(symbol, tf, force)
+
+    def _refresh(self, symbol: str, tf: Timeframe, force: bool) -> bool:
         now = datetime.fromtimestamp(self.clock(), UTC)
         last_time = self.cache.last_time(symbol, tf)
         if last_time is not None and not force and not self._is_stale(symbol, tf, now):

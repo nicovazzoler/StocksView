@@ -72,7 +72,7 @@ def load(
     series: dict[Timeframe, list[Candle]] = {}
     for tf in tfs:
         try:
-            series[tf] = service.get(symbol, tf, limit=limit).candles
+            series[tf] = service.get(symbol, tf, limit=limit, wait=False).candles
         except ProviderError:
             continue
     return series
@@ -96,7 +96,7 @@ def get_analysis(
     symbol = clean_symbol(symbol)
     service = get_service(request)
     try:
-        candles = service.get(symbol, tf, limit=limit).candles
+        candles = service.get(symbol, tf, limit=limit, wait=False).candles
     except ProviderError as exc:
         raise HTTPException(502, str(exc)) from exc
     params = {"symbol": symbol, "tf": tf, "atr_len": atr_len, "atr_mult": atr_mult}

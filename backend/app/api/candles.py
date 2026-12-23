@@ -16,6 +16,7 @@ class CandlesResponse(BaseModel):
     market_open: bool
     last_fetch: int | None
     warning: str | None
+    refreshing: bool = False
     candles: list[Candle]
 
 
@@ -32,7 +33,7 @@ def get_candles(
     symbol = clean_symbol(symbol)
     service = get_service(request)
     try:
-        result = service.get(symbol, tf, start, end, limit, force=refresh)
+        result = service.get(symbol, tf, start, end, limit, force=refresh, wait=False)
     except ProviderError as exc:
         raise HTTPException(502, str(exc)) from exc
     return CandlesResponse(
@@ -42,5 +43,6 @@ def get_candles(
         market_open=market_for(symbol).is_open_ts(service.clock()),
         last_fetch=result.last_fetch,
         warning=result.warning,
+        refreshing=result.refreshing,
         candles=result.candles,
     )
