@@ -14,15 +14,14 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from app.api.analysis import mtf
+from app.api.journal import current_limits
 from app.api.lists import groups
+from app.data.journal import Journal
 from app.data.service import CandleService
-from app.models import Method, TradePlan
+from app.models import DayLimits, Method, ScanEvent, Stage, TradePlan
 
 log = logging.getLogger(__name__)
 router = APIRouter()
-
-# Qué tan avanzado está el setup, de más a menos.
-Stage = Literal["opportunity", "trigger", "zone", "no_reward", "none"]
 
 
 class ScanItem(BaseModel):
@@ -83,12 +82,16 @@ class Scanner:
     def __init__(
         self,
         service: CandleService,
+        journal: Journal | None = None,
         interval: float = 15 * 60,
         pause: float = 1.0,
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
     ):
         self.service = service
+        self.journal = journal
+        # Última etapa de cada símbolo, para anotar solo los cambios (también entre reinicios).
+        self.stages: dict[str, str] = journal.last_stages() if journal else {}
         self.interval = interval
         self.pause = pause
         self.clock = clock
@@ -110,10 +113,12 @@ class Scanner:
                     seen[item.symbol] = item.name
         return list(seen.items())
 
-    def scan_symbol(self, symbol: str, name: str | None) -> ScanItem:
+    def scan_symbol(
+        self, symbol: str, name: str | None, limits: DayLimits | None = None
+    ) -> ScanItem:
         now = int(self.clock())
         try:
-            result = mtf(self.service, symbol, wait=True)
+            result = mtf(self.service, symbol, wait=True, limits=limits)
         except Exception as exc:  # un símbolo roto no frena la vuelta
             log.warning("Escáner: %s falló: %s", symbol, exc)
             return ScanItem(symbol=symbol, name=name, updated_at=now, error=str(exc))
@@ -131,9 +136,13 @@ class Scanner:
             # Los que se sacaron del selector dejan de mostrarse.
             keep = {s for s, _ in targets}
             self.items = {s: i for s, i in self.items.items() if s in keep}
+        limits = (
+            current_limits(self.journal, self.service.cache, self.clock()) if self.journal else None
+        )
         try:
             for i, (symbol, name) in enumerate(targets):
-                item = self.scan_symbol(symbol, name)
+                item = self.scan_symbol(symbol, name, limits)
+                self.note_change(item)
                 with self._lock:
                     self.items[symbol] = item
                     self.done = i + 1
@@ -142,6 +151,25 @@ class Scanner:
             self.finished_at = int(self.clock())
         finally:
             self.running = False
+
+    def note_change(self, item: ScanItem) -> None:
+        """Anota en el diario si el símbolo cambió de etapa. Un error no cuenta como cambio."""
+        before = self.stages.get(item.symbol, "none")
+        if item.error or item.stage == before:
+            return
+        self.stages[item.symbol] = item.stage
+        if self.journal:
+            self.journal.add_event(
+                ScanEvent(
+                    time=item.updated_at,
+                    symbol=item.symbol,
+                    side=item.side,
+                    from_stage=before,
+                    to_stage=item.stage,
+                    detail=item.detail,
+                    price=item.price,
+                )
+            )
 
     def loop(self) -> None:
         while True:
@@ -179,6 +207,13 @@ class Scanner:
 @router.get("/scan")
 def get_scan(request: Request) -> ScanState:
     return request.app.state.scanner.state()
+
+
+@router.get("/scan/events")
+def scan_events(request: Request, limit: int = 100) -> list[ScanEvent]:
+    """Los cambios de etapa, del más nuevo al más viejo."""
+    journal = request.app.state.journal
+    return journal.events(min(max(limit, 1), 500))
 
 
 @router.post("/scan")

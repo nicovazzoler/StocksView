@@ -42,7 +42,7 @@ def test_una_vuelta_ordena_y_un_simbolo_roto_no_la_frena(service, monkeypatch):
         "BBB": method(*["ok"] * 5),
     }
 
-    def fake_mtf(_service, symbol, wait):
+    def fake_mtf(_service, symbol, wait, **_kw):
         assert wait  # el escáner pide a Yahoo lo que esté viejo
         if symbol == "CCC":
             raise RuntimeError("Yahoo se cayó")
@@ -80,3 +80,23 @@ def test_los_que_salen_del_selector_dejan_de_mostrarse(service, monkeypatch):
     scanner.run_once()
 
     assert [i.symbol for i in scanner.state().items] == ["BBB"]
+
+
+def test_anota_solo_los_cambios_de_etapa_y_los_recuerda_al_reiniciar(service, monkeypatch):
+    from app.data.journal import Journal
+
+    journal = Journal(service.cache.path)
+    service.cache.add_symbol("AAA", 0)
+    stages = iter([method("ok", "ok", "wait"), method("ok", "ok", "wait"), method(*["ok"] * 5)])
+    monkeypatch.setattr(
+        scan, "mtf", lambda *_a, **_k: SimpleNamespace(method=next(stages), trigger=None)
+    )
+    scanner = scan.Scanner(service, journal, sleep=lambda _s: None, clock=lambda: 7)
+
+    scanner.run_once()
+    scanner.run_once()  # sigue esperando la zona: no se anota
+    # Reinicio: arranca desde lo anotado y no repite "none → zone".
+    scan.Scanner(service, journal, sleep=lambda _s: None, clock=lambda: 8).run_once()
+
+    events = [(e.symbol, e.from_stage, e.to_stage) for e in journal.events()]
+    assert events == [("AAA", "zone", "opportunity"), ("AAA", "none", "zone")]

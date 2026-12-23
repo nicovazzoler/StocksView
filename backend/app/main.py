@@ -9,10 +9,11 @@ from fastapi import FastAPI
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import analysis, candles, health, lists, scan
+from app.api import analysis, candles, health, journal, lists, scan
 from app.auth import basic_auth
 from app.config import settings
 from app.data.cache import CandleCache
+from app.data.journal import Journal
 from app.data.lists import ListSource
 from app.data.service import CandleService
 from app.data.yahoo import YahooLists, YahooProvider
@@ -66,14 +67,19 @@ def create_app(
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.state.service = service or build_service()
     app.state.lists_source = lists_source or YahooLists()
+    app.state.journal = Journal(app.state.service.cache.path)
     app.state.scanner = scan.Scanner(
-        app.state.service, interval=settings.scan_minutes * 60, pause=settings.scan_pause
+        app.state.service,
+        app.state.journal,
+        interval=settings.scan_minutes * 60,
+        pause=settings.scan_pause,
     )
     app.include_router(health.router, prefix="/api")
     app.include_router(candles.router, prefix="/api")
     app.include_router(analysis.router, prefix="/api")
     app.include_router(lists.router, prefix="/api")
     app.include_router(scan.router, prefix="/api")
+    app.include_router(journal.router, prefix="/api")
     # Va último: StaticFiles en "/" atrapa todo lo que no matcheó antes.
     app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
     return app

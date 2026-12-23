@@ -47,6 +47,6 @@ export function createLists(root, button, { api, onChange, setStatus }) {
     if (!root.hidden) await refresh();
   });
   document.addEventListener('click', (e) => {
-    if (!root.hidden && !root.contains(e.target) && e.target !== button) root.hidden = true;
+    if (!root.hidden && !e.composedPath().includes(root) && e.target !== button) root.hidden = true;
   });
 }

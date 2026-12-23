@@ -1,9 +1,11 @@
+import time
 from collections.abc import Iterable
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from app.api.common import clean_symbol, get_service
+from app.api.journal import current_limits
 from app.config import settings
 from app.data.markets import is_crypto
 from app.data.provider import ProviderError
@@ -15,6 +17,7 @@ from app.engine.zigzag import zigzag
 from app.models import (
     Candle,
     Count,
+    DayLimits,
     Fit,
     Level,
     Method,
@@ -148,7 +151,9 @@ def get_mtf(
     atr_mult: float = ATR_MULT,
 ) -> MtfResponse:
     """Conteos de 1W a 15m encadenados, el gatillo de 5m y en qué paso del método está."""
-    result = mtf(get_service(request), clean_symbol(symbol), atr_len, atr_mult)
+    service = get_service(request)
+    limits = current_limits(request.app.state.journal, service.cache, time.time())
+    result = mtf(service, clean_symbol(symbol), atr_len, atr_mult, limits=limits)
     if result is None:
         raise HTTPException(502, f"No hay velas de {symbol}")
     return result
@@ -160,6 +165,7 @@ def mtf(
     atr_len: int = 14,
     atr_mult: float = 2.0,
     wait: bool = False,
+    limits: DayLimits | None = None,
 ) -> MtfResponse | None:
     """El análisis de todas las temporalidades, o None si no hay ninguna vela.
 
@@ -181,6 +187,8 @@ def mtf(
         series=series,
         rules=settings.trading,
         units="unidades" if is_crypto(symbol) else "acciones",
+        limits=limits,
+        symbol=symbol,
     )
     return MtfResponse(
         symbol=symbol,

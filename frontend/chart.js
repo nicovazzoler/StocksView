@@ -19,6 +19,7 @@ const MA50 = '#ff9800';
 const TRIGGER = '#0097a7';
 const MARK = '#f5a623';
 const ENTRY = '#2962ff';
+const MINE = '#7e57c2';
 // A cuántos píxeles de un pivote cuenta un toque como "sobre el pivote".
 const HIT_PX = 14;
 const INTRADAY = new Set(['4h', '1h', '15m', '5m']);
@@ -92,6 +93,7 @@ export function createViewer(container, legend) {
   const count = createCount(chart, priceFormat);
   let triggerLines = [];
   let planLines = [];
+  let positionLines = [];
   let zigzagLabel = '';
   let pivots = [];
   const markers = [createSeriesMarkers(series.candles, []), createSeriesMarkers(series.bars, [])];
@@ -182,9 +184,23 @@ export function createViewer(container, legend) {
     }
   }
 
+  // La posición abierta en este símbolo: entrada, stop (el actual) y objetivo.
+  function setPosition(p) {
+    for (const [s, line] of positionLines) s.removePriceLine(line);
+    positionLines = [];
+    if (!p) return;
+    for (const [value, title] of [[p.entry, 'Mi entrada'], [p.stop, 'Mi stop'], [p.target, 'Mi objetivo']]) {
+      if (value == null) continue;
+      for (const s of [series.candles, series.bars]) {
+        positionLines.push([s, s.createPriceLine({ price: value, color: MINE, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title })]);
+      }
+    }
+  }
+
   return {
     setTrigger,
     setPlan,
+    setPosition,
 
     setData(data, newSymbol, newTf) {
       const sameView = newSymbol === symbol && newTf === tf;

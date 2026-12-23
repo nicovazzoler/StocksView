@@ -273,3 +273,66 @@ class ListInfo(BaseModel):
     name: str
     added: bool
     updated_at: int | None = None
+
+
+Stage = Literal["opportunity", "trigger", "zone", "no_reward", "none"]
+
+
+class ScanEvent(BaseModel):
+    """Un símbolo que cambió de etapa en el escáner."""
+
+    id: int | None = None
+    time: int
+    symbol: str
+    side: Literal["long", "short"] | None
+    from_stage: Stage
+    to_stage: Stage
+    detail: str
+    price: float | None = None
+
+
+class PositionIn(BaseModel):
+    """Una posición que se abrió, con el plan con que se entró."""
+
+    symbol: str
+    side: Literal["long", "short"]
+    entry: float = Field(gt=0)
+    stop: float = Field(gt=0)
+    target: float | None = Field(default=None, gt=0)
+    partial: float | None = Field(default=None, gt=0)
+    breakeven: float | None = Field(default=None, gt=0)
+    shares: float = Field(gt=0)
+    kind: Literal["wave_3", "wave_5", "abc_end"] | None = None
+    setup_tf: Timeframe | None = None
+    note: str = ""
+
+
+class PositionRow(PositionIn):
+    id: int
+    # El stop de la entrada: el riesgo con que se mide el resultado en R aunque el stop se mueva.
+    initial_stop: float
+    opened_at: int
+    closed_at: int | None = None
+    exit_price: float | None = None
+
+
+class Position(PositionRow):
+    """La posición con lo que se calcula: riesgo abierto, resultado en R y en dólares."""
+
+    # Lo que se pierde si toca el stop actual (0 con el stop en la entrada o a favor).
+    risk_usd: float
+    # Cerrada: precio de salida. Abierta: el último precio de 5m guardado.
+    last_price: float | None = None
+    r: float | None = None
+    pnl_usd: float | None = None
+    # Abierta y el precio ya pasó el final de la 1: toca mover el stop a la entrada.
+    move_stop: bool = False
+
+
+class DayLimits(BaseModel):
+    """Lo que el plan limita por día y en conjunto, según el diario."""
+
+    trades_today: int
+    losses_in_row: int
+    open_risk_usd: float
+    open_symbols: list[str]

@@ -45,6 +45,10 @@ class TradingRules(BaseModel):
     risk_pct: float = 0.01  # riesgo por operación, sobre el capital
     max_leverage: float = 3.0  # la posición no puede pasar capital × palanca
     min_reward_risk: float = 2.0  # el objetivo tiene que dar al menos esto por cada 1 de riesgo
+    max_open_risk_pct: float = 0.05  # riesgo abierto entre todas las posiciones
+    max_trades_per_day: int = 3
+    max_losses_in_row: int = 2  # pérdidas seguidas en el día que cortan el día
+    timezone: str = "America/Argentina/Buenos_Aires"  # dónde empieza y termina "hoy"
 
 
 class Settings(BaseSettings):
