@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     # Se cargan solo si la lista está vacía (primer arranque).
     default_symbols: list[str] = ["AAPL", "NU", "EWZ"]
     wave_guides: WaveGuides = WaveGuides()
+    # Con los dos cargados, la app pide usuario y contraseña (ver app/auth.py).
+    auth_user: str = ""
+    auth_password: str = ""
 
 
 settings = Settings()

@@ -10,6 +10,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.api import analysis, candles, health, lists
+from app.auth import basic_auth
 from app.config import settings
 from app.data.cache import CandleCache
 from app.data.lists import ListSource
@@ -42,6 +43,7 @@ def create_app(
     service: CandleService | None = None,
     lists_source: ListSource | None = None,
     seed: bool = True,
+    auth: tuple[str, str] | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -56,6 +58,9 @@ def create_app(
 
     app = FastAPI(title="StocksView", lifespan=lifespan)
     app.middleware("http")(timing_middleware)
+    user, password = auth or (settings.auth_user, settings.auth_password)
+    if user and password:
+        app.middleware("http")(basic_auth(user, password))
     # Las velas de 1D son ~700 KB de JSON; comprimidas, ~135 KB.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.state.service = service or build_service()

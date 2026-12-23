@@ -198,6 +198,8 @@ Coolify arma la imagen con el `Dockerfile` de la raíz.
 - Puerto 8000.
 - Volumen persistente en `/data`: ahí vive la base.
 - Variables opcionales con prefijo `STOCKSVIEW_` (ver `backend/app/config.py`).
+- Para pedir usuario y contraseña: `STOCKSVIEW_AUTH_USER` y `STOCKSVIEW_AUTH_PASSWORD`. Sin
+  las dos, la app queda abierta. El chequeo de salud no la pide.
 - Si Docker Hub limita las descargas, poné el build arg
   `BASE_IMAGE=public.ecr.aws/docker/library/python:3.13-slim`.
 
