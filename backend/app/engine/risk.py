@@ -27,6 +27,7 @@ def plan(
     trigger: Trigger | None,
     price: float,
     rules: TradingRules,
+    units: str = "acciones",
 ) -> TradePlan | None:
     """El plan para el setup del paso 2, o None si el setup no es uno de los del plan."""
     sign = 1 if side == "long" else -1
@@ -93,6 +94,12 @@ def plan(
         breakeven=round(breakeven, 4) if breakeven is not None else None,
         reward_risk=round(reward / per_share, 2) if per_share > 0 else 0.0,
         risk_usd=round(risk_usd, 2),
-        shares=round(shares, 2),
+        shares=quantity(shares),
+        units=units,
         notional=round(shares * entry, 2),
     )
+
+
+def quantity(x: float) -> float:
+    """Dos decimales; debajo de 1, cuatro cifras (0,002345 BTC no puede quedar en 0)."""
+    return round(x, 2) if x >= 1 else float(f"{x:.4g}")

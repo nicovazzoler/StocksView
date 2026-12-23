@@ -26,6 +26,7 @@ const STATUS_HELP = {
 };
 const usd = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
 const qty = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+const qtySmall = new Intl.NumberFormat('es-AR', { maximumSignificantDigits: 4 });
 const SETUPS = { wave_3: 'Setup de onda 3', wave_5: 'Setup de onda 5', abc_end: 'Fin de la corrección' };
 const SCORE_HELP = 'Qué tan cerca caen sus proporciones de las guías de Elliott, de 0 a 1. No es una probabilidad.';
 
@@ -90,7 +91,7 @@ export function createPanel(root, { onSelect }) {
       p.partial != null ? ['Parcial', `${price.format(p.partial)} · la mitad, en 100% de la 1`] : null,
       p.breakeven != null ? ['Mover stop', `a la entrada al pasar ${price.format(p.breakeven)}`] : null,
       ['Paga', `${score.format(p.reward_risk)} veces el riesgo`],
-      ['Tamaño', `${qty.format(p.shares)} acciones · ${usd.format(p.notional)} USD · arriesga ${usd.format(p.risk_usd)} USD`],
+      ['Tamaño', `${(p.shares < 1 ? qtySmall : qty).format(p.shares)} ${p.units} · ${usd.format(p.notional)} USD · arriesga ${usd.format(p.risk_usd)} USD`],
     ].filter(Boolean).map(([k, v]) => `<tr><td class="key">${k}</td><td>${v}</td></tr>`).join('');
     const title = ok ? `Oportunidad de ${p.side === 'long' ? 'compra' : 'venta'}` : 'Si se dan los pasos';
     return `<div class="plan ${ok ? 'go' : ''}"><div class="plan-title">${title} <span class="setup">${SETUPS[p.kind]} (${p.setup_tf})</span></div><table>${rows}</table></div>`;

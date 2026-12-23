@@ -123,7 +123,7 @@ def next_step(method: Method, trigger: Trigger | None, price: float | None) -> s
     plan = method.plan
     if stop is None and plan:
         text = (
-            f"Entrar con {shares(plan.shares)} acciones cerca de {money(plan.entry)}, "
+            f"Entrar con {shares(plan.shares)} {plan.units} cerca de {money(plan.entry)}, "
             f"stop {money(plan.stop)} y objetivo {money(plan.target)}."
         )
         if plan.partial is not None:

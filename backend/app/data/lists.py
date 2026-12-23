@@ -60,12 +60,19 @@ class ListSpec:
     # Universo fijo, ordenado por market cap: para países que se operan por ADR.
     candidates: tuple[str, ...] = ()
     size: int = 10
+    # Lista fija ((símbolo, nombre)), sin preguntar a Yahoo: las cripto no están en el screener.
+    fixed: tuple[tuple[str, str], ...] = ()
 
 
 def _country(id_, name, index, etf, region, suffix, currency=None, country=None) -> ListSpec:
     suffixes = (suffix,) if suffix else ()
     return ListSpec(id_, name, index, etf, region, suffixes, currency, country)
 
+
+CRYPTO = (
+    ("BTC-USD", "Bitcoin"), ("ETH-USD", "Ethereum"), ("SOL-USD", "Solana"), ("XRP-USD", "XRP"),
+    ("BNB-USD", "BNB"), ("DOGE-USD", "Dogecoin"), ("ADA-USD", "Cardano"),
+)  # fmt: skip
 
 # fmt: off
 # Quedan afuera los países cuyo screener está lleno de extranjeras que reportan en dólares
@@ -115,10 +122,11 @@ SPECS = {
         ),
         _COUNTRIES[2],
         ListSpec("global", "Top 50 mundial", size=50),
+        ListSpec("crypto", "Cripto", fixed=CRYPTO),
         *_COUNTRIES[3:],
     ]
 }
-DEFAULT_LISTS = ("us", "br", "ar", "jp", "global")
+DEFAULT_LISTS = ("us", "br", "ar", "jp", "global", "crypto")
 
 
 class ListSource(Protocol):
@@ -133,9 +141,14 @@ class ListSource(Protocol):
     def usd_rates(self, currencies: Iterable[str]) -> dict[str, float]:
         """Cuántas unidades de cada moneda vale un dólar."""
 
+    def search(self, query: str) -> list[dict]:
+        """Lo que da el buscador de Yahoo: symbol, quoteType, shortname, exchange."""
+
 
 def build(spec: ListSpec, source: ListSource) -> list[ListItem]:
     """Índice, ETF y las `spec.size` acciones más grandes, en ese orden."""
+    if spec.fixed:
+        return [ListItem(symbol=s, name=n, kind="crypto") for s, n in spec.fixed]
     items = []
     if spec.index:
         items.append(ListItem(symbol=spec.index[0], name=spec.index[1], kind="index"))

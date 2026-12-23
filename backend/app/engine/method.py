@@ -35,6 +35,7 @@ def evaluate(
     guides: WaveGuides | None = None,
     series: Mapping[Timeframe, Sequence[Candle]] | None = None,
     rules: TradingRules | None = None,
+    units: str = "acciones",
 ) -> Method:
     """En qué paso está el gráfico y dónde corta. `price` es el último cierre.
 
@@ -64,7 +65,7 @@ def evaluate(
         if status == "ok" and side and setup and price is not None:
             tf = setup_tf(levels, setup)
             candles = (series or {}).get(tf, []) if tf else []
-            trade = risk.plan(side, setup, tf, candles, trigger, price, rules)
+            trade = risk.plan(side, setup, tf, candles, trigger, price, rules, units)
         return status, detail
 
     def step4() -> tuple[str, str]:
@@ -117,7 +118,7 @@ def risk_check(trade: TradePlan | None, rules: TradingRules) -> tuple[str, str]:
     return (
         "ok",
         f"Stop {money(trade.stop)}, objetivo {money(trade.target)}: paga "
-        f"{times(trade.reward_risk)} el riesgo. {shares(trade.shares)} acciones "
+        f"{times(trade.reward_risk)} el riesgo. {shares(trade.shares)} {trade.units} "
         f"({money(trade.notional)} USD) arriesgando {money(trade.risk_usd)} USD.",
     )
 
@@ -127,6 +128,8 @@ def times(x: float) -> str:
 
 
 def shares(x: float) -> str:
+    if x < 1:
+        return f"{x:.4g}".replace(".", ",")
     return f"{x:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".").removesuffix(",00")
 
 

@@ -149,3 +149,14 @@ def test_cada_simbolo_va_con_el_horario_de_su_bolsa():
     assert market_for("7203.T") is TSE
     assert market_for("BRK-B") is US
     assert market_for("2222.SR").name == "Arabia Saudita"
+
+
+def test_las_cripto_operan_siempre_y_brk_b_sigue_siendo_de_eeuu():
+    from datetime import UTC, datetime
+
+    from app.data.markets import CRYPTO
+
+    assert market_for("BTC-USD") is CRYPTO and market_for("eth-usd") is CRYPTO
+    assert market_for("BRK-B") is US
+    sunday_night = datetime(2026, 12, 20, 23, 30, tzinfo=UTC)
+    assert CRYPTO.is_open(sunday_night) and not US.is_open(sunday_night)

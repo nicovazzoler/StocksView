@@ -3,14 +3,14 @@
 import logging
 import time
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel
 
 from app.api.common import clean_symbol, get_service
 from app.data import lists
 from app.data.cache import CandleCache
 from app.data.provider import ProviderError
-from app.models import ListInfo, ListItem, SymbolGroup
+from app.models import ListInfo, ListItem, SearchResult, SymbolGroup
 
 router = APIRouter()
 log = logging.getLogger("stocksview.lists")
@@ -35,7 +35,7 @@ def groups(cache: CandleCache) -> list[SymbolGroup]:
 
 def build_list(cache: CandleCache, source: lists.ListSource, list_id: str) -> None:
     items = lists.build(lists.SPECS[list_id], source)
-    if not any(i.kind == "stock" for i in items):
+    if not any(i.kind in ("stock", "crypto") for i in items):
         raise ProviderError(f"Yahoo no devolvió acciones para {lists.SPECS[list_id].name}")
     cache.save_list(list_id, items, int(time.time()))
 
@@ -68,6 +68,30 @@ def remove_symbol(request: Request, symbol: str) -> list[SymbolGroup]:
     cache = get_service(request).cache
     cache.remove_symbol(clean_symbol(symbol))
     return groups(cache)
+
+
+# quoteType de Yahoo → tipo de la lista. Futuros, fondos y monedas quedan afuera.
+SEARCH_KINDS = {"EQUITY": "stock", "ETF": "etf", "INDEX": "index", "CRYPTOCURRENCY": "crypto"}
+
+
+@router.get("/search")
+def search(request: Request, q: str = Query(min_length=1, max_length=40)) -> list[SearchResult]:
+    """Busca en Yahoo por ticker o por nombre ("bitcoin", "petrobras")."""
+    try:
+        quotes = request.app.state.lists_source.search(q.strip())
+    except Exception as exc:
+        log.warning("El buscador de Yahoo falló con %r: %s", q, exc)
+        raise HTTPException(502, "El buscador de Yahoo no respondió") from exc
+    return [
+        SearchResult(
+            symbol=item["symbol"],
+            name=item.get("shortname") or item.get("longname"),
+            kind=SEARCH_KINDS[item["quoteType"]],
+            exchange=item.get("exchDisp") or item.get("exchange"),
+        )
+        for item in quotes
+        if item.get("quoteType") in SEARCH_KINDS and item.get("symbol")
+    ]
 
 
 @router.get("/lists")

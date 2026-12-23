@@ -102,3 +102,13 @@ def test_el_riesgo_da_el_ok_con_el_tamano():
 
     assert status == "ok"
     assert "Stop 100,00, objetivo 122,18" in detail and "arriesgando 70,00 USD" in detail
+
+
+def test_en_cripto_el_tamano_no_se_redondea_a_cero():
+    setup = count("impulse", "up", "wave_2", 60000, 70000)
+    plan = risk.plan("long", setup, Timeframe.H1, [], trigger(high=64000), 64500, RULES, "unidades")
+
+    # 70 USD con el stop a 4.500 USD: 0,01556 BTC, no 0,02.
+    assert plan.shares == pytest.approx(0.01556) and plan.units == "unidades"
+    assert plan.notional == pytest.approx(70 / 4500 * 64500, abs=0.01)
+    assert "0,01556 unidades" in method.risk_check(plan, RULES)[1]

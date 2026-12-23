@@ -189,6 +189,8 @@ class TradePlan(BaseModel):
     reward_risk: float
     risk_usd: float
     shares: float
+    # "acciones" o "unidades" (cripto, donde se compran fracciones).
+    units: str = "acciones"
     notional: float
 
 
@@ -245,7 +247,16 @@ class Override(BaseModel):
 class ListItem(BaseModel):
     symbol: str
     name: str | None = None
-    kind: Literal["index", "etf", "stock"] = "stock"
+    kind: Literal["index", "etf", "stock", "crypto"] = "stock"
+
+
+class SearchResult(BaseModel):
+    """Un resultado del buscador de Yahoo."""
+
+    symbol: str
+    name: str | None = None
+    kind: Literal["index", "etf", "stock", "crypto"]
+    exchange: str | None = None
 
 
 class SymbolGroup(BaseModel):

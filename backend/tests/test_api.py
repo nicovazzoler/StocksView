@@ -28,6 +28,14 @@ class FakeLists:
     def usd_rates(self, currencies):
         return {}
 
+    def search(self, query):
+        return [
+            {"symbol": "BTC-USD", "quoteType": "CRYPTOCURRENCY", "shortname": "Bitcoin USD",
+             "exchange": "CCC", "exchDisp": "CCC"},
+            {"symbol": "IBIT", "quoteType": "ETF", "shortname": "iShares Bitcoin Trust ETF"},
+            {"symbol": "BTC=F", "quoteType": "FUTURE", "shortname": "Bitcoin Futures"},
+        ]  # fmt: skip
+
 
 @pytest.fixture
 def lists_source():
@@ -294,3 +302,20 @@ def test_con_usuario_configurado_pide_login_menos_al_chequeo_de_salud(service, l
     assert app.get("/api/symbols", auth=("nico", "secreta")).status_code == 200
     assert app.get("/", auth=("nico", "secreta")).status_code == 200
     assert app.get("/api/health").status_code == 200
+
+
+def test_el_buscador_trae_cripto_y_etf_pero_no_futuros(client):
+    res = client.get("/api/search", params={"q": "bitcoin"})
+
+    assert res.status_code == 200
+    assert [(r["symbol"], r["kind"]) for r in res.json()] == [
+        ("BTC-USD", "crypto"),
+        ("IBIT", "etf"),
+    ]
+
+
+def test_la_lista_de_cripto_no_le_pregunta_a_yahoo(client):
+    groups = client.post("/api/lists/crypto").json()
+
+    crypto = next(g for g in groups if g["id"] == "crypto")
+    assert crypto["items"][0] == {"symbol": "BTC-USD", "name": "Bitcoin", "kind": "crypto"}

@@ -58,7 +58,17 @@ button:hover { background: var(--hover); }
 button.ghost { border-color: transparent; color: var(--muted); }
 button.ghost:hover { color: var(--text); }
 
-.add { display: flex; gap: 4px; margin: 0; }
+.add { display: flex; gap: 4px; margin: 0; position: relative; }
+#new-symbol { width: 190px; text-transform: none; }
+.search-results { position: absolute; top: 34px; left: 0; z-index: 10; width: 380px; max-height: 70vh; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: #fff; border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); }
+.search-results li { padding: 5px 8px; border-radius: 4px; }
+.search-results .section { padding: 6px 8px 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+.search-results .empty { color: var(--muted); font-size: 12px; }
+.search-results .result { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; cursor: pointer; }
+.search-results .result.active, .search-results .result:hover { background: var(--hover); }
+.search-results .symbol { font-weight: 600; }
+.search-results .name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.search-results .meta { grid-column: 1 / -1; font-size: 11px; color: var(--muted); }
 
 .segmented { gap: 0; }
 .segmented button { border-radius: 0; margin-left: -1px; }
@@ -257,4 +267,6 @@ button:disabled { opacity: .5; cursor: default; }
   /* En el celu el selector se achica para que entren Listas y Actualizar en la misma fila. */
   select { min-width: 0; max-width: 120px; }
   input { width: 84px; }
+  #new-symbol { width: 120px; }
+  .search-results { position: fixed; top: 92px; left: 8px; right: 8px; width: auto; }
 }
