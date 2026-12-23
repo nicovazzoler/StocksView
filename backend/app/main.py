@@ -20,6 +20,16 @@ from app.timing import timing_middleware
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
+class _SkipHealth(logging.Filter):
+    """Saca del log de uvicorn el chequeo de salud de Docker, que llega cada 5 s."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "/api/health" not in record.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(_SkipHealth())
+
+
 def build_service() -> CandleService:
     cache = CandleCache(settings.db_path)
     if not cache.symbols():

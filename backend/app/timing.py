@@ -25,7 +25,8 @@ def record_yahoo(seconds: float) -> None:
 
 
 async def timing_middleware(request: Request, call_next):
-    if not request.url.path.startswith("/api/"):
+    # El chequeo de salud de Docker llega cada 5 s: en el log solo taparía lo demás.
+    if not request.url.path.startswith("/api/") or request.url.path == "/api/health":
         return await call_next(request)
     calls: list[float] = []
     token = _yahoo.set(calls)

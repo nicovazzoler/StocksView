@@ -99,6 +99,11 @@ class CandleService:
         last = self.cache.last_success(symbol, base_tf)
         return CandlesResult(candles, source, last, warning, refreshing)
 
+    def refreshing(self, symbol: str) -> bool:
+        """Si queda algún pedido a Yahoo de este símbolo en camino."""
+        with self._guard:
+            return any(s == symbol for s, _ in self._pending)
+
     def _refresh_later(self, symbol: str, tf: Timeframe) -> bool:
         """Encola el pedido a Yahoo si hace falta. Devuelve True si hay uno en camino."""
         key = (symbol, tf)

@@ -265,3 +265,21 @@ def test_las_velas_no_esperan_a_yahoo_si_hay_guardadas(client, provider, clock, 
 
     assert body["source"] == "cache" and body["refreshing"]
     assert len(later.jobs) == 1
+
+
+def test_el_chequeo_de_salud_no_se_loguea(client, caplog):
+    with caplog.at_level("INFO", logger="stocksview.timing"):
+        client.get("/api/health")
+    assert not caplog.records
+
+
+def test_dice_si_yahoo_sigue_trayendo_velas_del_simbolo(client, provider, clock, later):
+    provider.candles = [candle(ts("2026-12-14 15:00"), price=100)]
+    client.get("/api/candles?symbol=AAPL&tf=5m")
+    clock.now += 120
+    client.get("/api/candles?symbol=AAPL&tf=5m")
+
+    assert client.get("/api/candles/refreshing?symbol=AAPL").json() == {"refreshing": True}
+    assert client.get("/api/candles/refreshing?symbol=MSFT").json() == {"refreshing": False}
+    later.run()
+    assert client.get("/api/candles/refreshing?symbol=AAPL").json() == {"refreshing": False}

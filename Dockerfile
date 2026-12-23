@@ -23,7 +23,9 @@ RUN uv sync --frozen --no-dev
 VOLUME /data
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s \
+# Docker hace el primer chequeo recién pasado un intervalo, y Coolify no le manda tráfico al
+# contenedor nuevo hasta que da bien: con 30 s, cada deploy tardaba medio minuto de más.
+HEALTHCHECK --interval=5s --timeout=5s --retries=3 \
   CMD ["/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
 
 CMD ["/app/.venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

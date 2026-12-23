@@ -31,6 +31,7 @@ uv run scripts/probar_yahoo.py
 |---|---|
 | `GET /api/health` | Responde `{"status": "ok"}` |
 | `GET /api/candles?symbol=AAPL&tf=1h` | Velas del caché. Si están viejas, las devuelve igual con `refreshing: true` y pide a Yahoo por detrás; solo espera a Yahoo si no hay nada guardado. `refresh=true` fuerza el pedido y lo espera |
+| `GET /api/candles/refreshing?symbol=AAPL` | Si Yahoo sigue trayendo velas del símbolo por detrás. La página lo consulta cada 2 s y recién al terminar vuelve a bajar el gráfico |
 | `GET /api/analysis?symbol=AAPL&tf=1D&atr_mult=2` | Pivotes del zigzag y los 3 mejores conteos de Elliott sobre las mismas velas. De 4h para abajo, solo los que encajan en la onda mayor; en 5m, el último máximo y mínimo menor. `atr_len` (14) y `atr_mult` (2) se pueden cambiar |
 | `GET /api/analysis/mtf?symbol=AAPL&atr_mult=2` | Conteos de 1W a 15m encadenados, el gatillo de 5m, el semáforo del método de 5 pasos y el resumen |
 | `GET/PUT/DELETE /api/overrides?symbol=AAPL&tf=1D` | Cambios a mano de esa acción y temporalidad: pivotes movidos, conteo elegido y zonas. `DELETE` vuelve al automático |
