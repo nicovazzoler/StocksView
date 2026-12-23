@@ -1,5 +1,6 @@
 import math
 
+import pytest
 from conftest import candle, ts
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -140,3 +141,25 @@ def test_con_poca_historia_el_zigzag_queda_como_se_pidio():
     start = ts("2026-01-02 00:00")
     candles = [candle(start + i * 86_400, price=100 + (i % 9)) for i in range(60)]
     assert degree_pivots(candles, WAVE_DEGREES[TF.D1], 14, 2.0)[1] == 2.0
+
+
+def test_1w_cuenta_en_escala_log():
+    # Impulso que va por la 5, armado en ln(precio): 2 = 55% de la 1, 3 = 161,8%, 4 = 30%.
+    logs = (0, 1, 0.45, 0.45 + 1.618, 0.45 + 1.618 * 0.7)
+    candles = [
+        c.model_copy(update={"time": c.time * 168})  # velas semanales
+        # Un tramo de bajada antes, para que el ATR ya tenga valor en el inicio de la 1.
+        for c in path(*(10 * math.exp(x) for x in (0.4, *logs)), steps=20)
+    ]
+
+    level = top_down({TF.W1: candles})[TF.W1][1]
+
+    best = level.counts[0]
+    assert (best.type, best.direction, best.current) == ("impulse", "up", "wave_5")
+    # La 5 de 61,8–100% de la 1 en porcentaje, desde el final de la 4. En puntos daría 59–66.
+    end4 = 10 * math.exp(logs[4])
+    assert best.zone.low == pytest.approx(end4 * math.exp(0.618), rel=1e-3)
+    assert best.zone.high == pytest.approx(end4 * math.e, rel=1e-3)
+    assert best.zone.label.endswith("(en escala log)")
+    assert best.waves[0].from_ == pytest.approx(10, rel=1e-3)
+    assert best.invalidation.price == pytest.approx(10 * math.e, rel=1e-3)  # final de la 1
