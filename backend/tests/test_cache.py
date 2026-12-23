@@ -1,7 +1,7 @@
 from conftest import candle, ts
 
 from app.data.provider import Split
-from app.models import ListItem, Timeframe
+from app.models import Candle, ListItem, Timeframe
 
 M5 = Timeframe.M5
 
@@ -75,3 +75,17 @@ def test_volver_a_armar_una_lista_la_reemplaza(cache):
     cache.delete_list("br")
     assert cache.lists() == {}
     assert cache.all_symbols() == ["NU"]
+
+
+def test_las_velas_con_precios_en_cero_se_arreglan_al_leer(cache):
+    bad = [
+        Candle(time=1, open=180.5, high=187.2, low=0.0, close=180.8, volume=1),  # 005930.KS
+        Candle(time=2, open=0.0, high=0.0, low=0.0, close=2848.9, volume=0),  # ^MERV
+        Candle(time=3, open=0.0, high=0.0, low=0.0, close=0.0, volume=0),
+    ]
+    cache.upsert("X", Timeframe.W1, bad, 0)
+
+    first, second = cache.get("X", Timeframe.W1)
+
+    assert (first.open, first.high, first.low, first.close) == (180.5, 187.2, 180.5, 180.8)
+    assert (second.open, second.high, second.low, second.close) == (2848.9,) * 4

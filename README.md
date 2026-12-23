@@ -40,6 +40,8 @@ uv run scripts/probar_yahoo.py
 | `POST /api/symbols` | Agrega uno a "Mis símbolos": `{"symbol": "MSFT"}` |
 | `DELETE /api/symbols/{symbol}` | Lo quita de "Mis símbolos" (las velas quedan en la base) |
 | `GET /api/search?q=bitcoin` | Busca en Yahoo: acciones, ETF, índices y cripto |
+| `GET /api/scan` | Lo último del escáner: en qué etapa está cada símbolo |
+| `POST /api/scan` | Adelanta la próxima vuelta del escáner |
 | `GET /api/lists` | Las listas que se pueden armar y cuáles ya están |
 | `POST /api/lists/{id}` | Arma o vuelve a armar una lista con lo que dice Yahoo hoy (tarda unos segundos) |
 | `DELETE /api/lists/{id}` | Quita la lista |
@@ -174,6 +176,26 @@ símbolos". Enter sin resultado marcado agrega el ticker tal cual. Los pares de
 exchange que Yahoo no tiene se traducen solos: BTCUSDT, BTC-USDT o BTC/USDT abren BTC-USD (el
 USDT vale un dólar, el gráfico es el mismo). **Quitar** saca el símbolo
 abierto de "Mis símbolos".
+
+## Oportunidades
+
+Un escáner corre el método de 5 pasos sobre todos los símbolos del selector (Mis símbolos y
+las listas), uno por vez, con una pausa entre cada uno para no saturar a Yahoo. Cada vuelta
+pide a Yahoo lo que esté viejo, así que también deja las velas al día. Arranca con el
+servidor y vuelve a empezar 15 minutos después de terminar (`STOCKSVIEW_SCAN_MINUTES`,
+`STOCKSVIEW_SCAN_PAUSE` en segundos); con ~90 símbolos, una vuelta tarda unos 3 minutos.
+
+El botón **Oportunidades** los agrupa por qué tan avanzado está el setup, con filtro de
+compra o venta:
+
+- **Oportunidad:** los 5 pasos en verde, con entrada, stop y objetivo. El número en el botón
+  cuenta estas.
+- **Esperando el gatillo:** en la zona, falta romper el máximo o mínimo menor de 5m.
+- **Esperando la zona:** al final de una corrección, con cuánto le falta en %.
+- **No paga el riesgo:** todo en verde, pero el objetivo no da 2 veces el riesgo o la
+  posición pasa 21.000 USD.
+
+Usa el zigzag de 2×ATR y los conteos a mano guardados. Click en uno lo abre.
 
 ## Resumen
 

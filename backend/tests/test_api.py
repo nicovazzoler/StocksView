@@ -339,3 +339,9 @@ def test_brk_b_y_los_tickers_comunes_no_cambian():
         "USDT-USD",
         "BTC-USD",
     ]
+
+
+def test_el_escaner_arranca_vacio(client):
+    state = client.get("/api/scan").json()
+    assert state == {"items": [], "running": False, "done": 0, "total": 0, "finished_at": None}
+    assert client.post("/api/scan").status_code == 200

@@ -67,13 +67,17 @@ class MtfResponse(BaseModel):
 
 
 def load(
-    service: CandleService, symbol: str, tfs: Iterable[Timeframe], limit: int = 5000
+    service: CandleService,
+    symbol: str,
+    tfs: Iterable[Timeframe],
+    limit: int = 5000,
+    wait: bool = False,
 ) -> dict[Timeframe, list[Candle]]:
     """Velas de varias temporalidades. Una que falla queda afuera y el motor lo avisa."""
     series: dict[Timeframe, list[Candle]] = {}
     for tf in tfs:
         try:
-            series[tf] = service.get(symbol, tf, limit=limit, wait=False).candles
+            series[tf] = service.get(symbol, tf, limit=limit, wait=wait).candles
         except ProviderError:
             continue
     return series
@@ -144,11 +148,26 @@ def get_mtf(
     atr_mult: float = ATR_MULT,
 ) -> MtfResponse:
     """Conteos de 1W a 15m encadenados, el gatillo de 5m y en qué paso del método está."""
-    symbol = clean_symbol(symbol)
-    service = get_service(request)
-    series = load(service, symbol, [*CHAIN, TF.M5])
-    if not series:
+    result = mtf(get_service(request), clean_symbol(symbol), atr_len, atr_mult)
+    if result is None:
         raise HTTPException(502, f"No hay velas de {symbol}")
+    return result
+
+
+def mtf(
+    service: CandleService,
+    symbol: str,
+    atr_len: int = 14,
+    atr_mult: float = 2.0,
+    wait: bool = False,
+) -> MtfResponse | None:
+    """El análisis de todas las temporalidades, o None si no hay ninguna vela.
+
+    Con `wait`, lo que está viejo se pide a Yahoo antes de contar (lo usa el escáner).
+    """
+    series = load(service, symbol, [*CHAIN, TF.M5], wait=wait)
+    if not series:
+        return None
     edits = overrides(service, symbol, series)
     chain = top_down(series, atr_len, atr_mult, settings.wave_guides, edits)
     levels = {tf: level for tf, (_, level) in chain.items()}

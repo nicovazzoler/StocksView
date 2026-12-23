@@ -141,10 +141,7 @@ class CandleCache:
             params.append(limit)
         with self._connect() as db:
             rows = db.execute(query, params).fetchall()
-        return [
-            Candle(time=r[0], open=r[1], high=r[2], low=r[3], close=r[4], volume=r[5])
-            for r in reversed(rows)
-        ]
+        return [c for c in (_repaired(*r) for r in reversed(rows)) if c is not None]
 
     def last_time(self, symbol: str, tf: Timeframe) -> int | None:
         with self._connect() as db:
@@ -282,3 +279,27 @@ class CandleCache:
                 "SELECT symbol FROM symbols UNION SELECT symbol FROM list_items ORDER BY symbol"
             ).fetchall()
         return [r[0] for r in rows]
+
+
+def _repaired(
+    time: int, open_: float, high: float, low: float, close: float, volume: float
+) -> Candle | None:
+    """La vela con los precios en 0 (o negativos) arreglados, o None si no queda ninguno.
+
+    Yahoo a veces manda una vela con el mínimo en 0 (005930.KS) o con todo en 0 menos el
+    cierre (^MERV). Sin arreglar, el zigzag marca un pivote en 0 y 1W, que cuenta en
+    logaritmos, se rompe.
+    """
+    prices = [x for x in (open_, high, low, close) if x and x > 0]
+    if not prices:
+        return None
+    close = close if close and close > 0 else (open_ if open_ and open_ > 0 else prices[0])
+    open_ = open_ if open_ and open_ > 0 else close
+    return Candle(
+        time=time,
+        open=open_,
+        high=high if high and high > 0 else max(prices),
+        low=low if low and low > 0 else min(prices),
+        close=close,
+        volume=volume,
+    )
