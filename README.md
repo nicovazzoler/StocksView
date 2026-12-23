@@ -170,7 +170,9 @@ listas se sacan quitando la lista.
 
 **Buscador.** El cuadro del toolbar busca por ticker o por nombre ("bitcoin", "petrobras"):
 primero en tus listas y después en Yahoo. Lo que ya está se abre; lo nuevo se suma a "Mis
-símbolos". Enter sin resultado marcado agrega el ticker tal cual. **Quitar** saca el símbolo
+símbolos". Enter sin resultado marcado agrega el ticker tal cual. Los pares de
+exchange que Yahoo no tiene se traducen solos: BTCUSDT, BTC-USDT o BTC/USDT abren BTC-USD (el
+USDT vale un dólar, el gráfico es el mismo). **Quitar** saca el símbolo
 abierto de "Mis símbolos".
 
 ## Resumen

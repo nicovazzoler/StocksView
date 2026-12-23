@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from app.api.common import clean_symbol, get_service
 from app.data import lists
 from app.data.cache import CandleCache
+from app.data.markets import yahoo_symbol
 from app.data.provider import ProviderError
 from app.models import ListInfo, ListItem, SearchResult, SymbolGroup
 
@@ -78,7 +79,7 @@ SEARCH_KINDS = {"EQUITY": "stock", "ETF": "etf", "INDEX": "index", "CRYPTOCURREN
 def search(request: Request, q: str = Query(min_length=1, max_length=40)) -> list[SearchResult]:
     """Busca en Yahoo por ticker o por nombre ("bitcoin", "petrobras")."""
     try:
-        quotes = request.app.state.lists_source.search(q.strip())
+        quotes = request.app.state.lists_source.search(yahoo_symbol(q.strip().upper()))
     except Exception as exc:
         log.warning("El buscador de Yahoo falló con %r: %s", q, exc)
         raise HTTPException(502, "El buscador de Yahoo no respondió") from exc

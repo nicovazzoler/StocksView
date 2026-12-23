@@ -319,3 +319,23 @@ def test_la_lista_de_cripto_no_le_pregunta_a_yahoo(client):
 
     crypto = next(g for g in groups if g["id"] == "crypto")
     assert crypto["items"][0] == {"symbol": "BTC-USD", "name": "Bitcoin", "kind": "crypto"}
+
+
+@pytest.mark.parametrize("typed", ["BTCUSDT", "btc-usdt", "BTC/USDT", "BTC/USD", "BTCUSDC"])
+def test_los_pares_de_exchange_van_al_ticker_de_yahoo(client, typed):
+    groups = client.post("/api/symbols", json={"symbol": typed}).json()
+
+    mine = next(g for g in groups if g["id"] == "mine")
+    assert "BTC-USD" in [i["symbol"] for i in mine["items"]]
+    assert typed.upper() not in [i["symbol"] for i in mine["items"]]
+
+
+def test_brk_b_y_los_tickers_comunes_no_cambian():
+    from app.data.markets import yahoo_symbol
+
+    assert [yahoo_symbol(s) for s in ("BRK-B", "AAPL", "USDT-USD", "BTC-USD")] == [
+        "BRK-B",
+        "AAPL",
+        "USDT-USD",
+        "BTC-USD",
+    ]
