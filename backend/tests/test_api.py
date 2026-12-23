@@ -283,3 +283,14 @@ def test_dice_si_yahoo_sigue_trayendo_velas_del_simbolo(client, provider, clock,
     assert client.get("/api/candles/refreshing?symbol=MSFT").json() == {"refreshing": False}
     later.run()
     assert client.get("/api/candles/refreshing?symbol=AAPL").json() == {"refreshing": False}
+
+
+def test_con_usuario_configurado_pide_login_menos_al_chequeo_de_salud(service, lists_source):
+    app = TestClient(create_app(service, lists_source, seed=False, auth=("nico", "secreta")))
+
+    assert app.get("/").status_code == 401
+    assert app.get("/api/symbols").headers["www-authenticate"].startswith("Basic")
+    assert app.get("/api/symbols", auth=("nico", "otra")).status_code == 401
+    assert app.get("/api/symbols", auth=("nico", "secreta")).status_code == 200
+    assert app.get("/", auth=("nico", "secreta")).status_code == 200
+    assert app.get("/api/health").status_code == 200
