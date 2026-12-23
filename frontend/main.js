@@ -3,6 +3,7 @@ import { createViewer } from './chart.js';
 import { createEditor } from './editor.js';
 import { createLists } from './lists.js';
 import { createPanel } from './panel.js';
+import { createPositions } from './positions.js';
 import { createScan } from './scan.js';
 import { createSearch } from './search.js';
 
@@ -16,7 +17,10 @@ const state = {
   atrMult: Number(localStorage.getItem('atrMult')) || 2,
 };
 const viewer = createViewer($('chart'), $('legend'));
-const panel = createPanel($('counts'), { onSelect: (count) => viewer.setCount(count) });
+const panel = createPanel($('counts'), {
+  onSelect: (count) => viewer.setCount(count),
+  onOpenPosition: (plan) => positions.openFrom(state.symbol, plan),
+});
 const editor = createEditor($('editor'), {
   api,
   viewer,
@@ -109,6 +113,7 @@ async function load({ refresh = false, poll = false } = {}) {
     const data = await api(`/candles?${params}`, { signal: fresh('candles') });
     if (id !== requestId) return; // llegó tarde: el usuario ya cambió de gráfico
     viewer.setData(data.candles, symbol, tf);
+    drawPosition();
     const last = data.candles.at(-1);
     const parts = [
       `${data.candles.length} velas`,
@@ -286,6 +291,17 @@ $('remove-symbol').addEventListener('click', async () => {
   select('symbol', first);
   renderSymbols(groups);
   load();
+});
+
+// Las posiciones abiertas del símbolo que se está mirando se dibujan en el gráfico.
+let openPositions = [];
+function drawPosition() {
+  viewer.setPosition(openPositions.find((p) => p.symbol === state.symbol) ?? null);
+}
+const positions = createPositions($('positions'), $('positions-button'), $('positions-badge'), {
+  api,
+  onPick: (symbol) => openSymbol(symbol, symbolGroups.some((g) => g.items.some((i) => i.symbol === symbol))),
+  onChange: (list) => { openPositions = list.filter((p) => p.closed_at == null); drawPosition(); },
 });
 
 createScan($('scan'), $('scan-button'), $('scan-badge'), {

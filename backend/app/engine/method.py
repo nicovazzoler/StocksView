@@ -11,7 +11,18 @@ from app.config import TradingRules, WaveGuides
 from app.engine import risk
 from app.engine.fib import pct, pct_range, ratio
 from app.engine.mtf import WAVE_NAMES
-from app.models import Candle, Count, Level, Method, Step, Timeframe, TradePlan, Trigger, Zone
+from app.models import (
+    Candle,
+    Count,
+    DayLimits,
+    Level,
+    Method,
+    Step,
+    Timeframe,
+    TradePlan,
+    Trigger,
+    Zone,
+)
 
 TF = Timeframe
 NAMES = (
@@ -36,6 +47,8 @@ def evaluate(
     series: Mapping[Timeframe, Sequence[Candle]] | None = None,
     rules: TradingRules | None = None,
     units: str = "acciones",
+    limits: DayLimits | None = None,
+    symbol: str | None = None,
 ) -> Method:
     """En qué paso está el gráfico y dónde corta. `price` es el último cierre.
 
@@ -72,7 +85,7 @@ def evaluate(
         return trigger_check(trigger, side)
 
     def step5() -> tuple[str, str]:
-        return risk_check(trade, rules)
+        return risk_check(trade, rules, limits, symbol)
 
     checks: list[Callable[[], tuple[str, str]]] = [step1, step2, step3, step4, step5]
     cut = False
@@ -96,10 +109,25 @@ def setup_tf(levels: Mapping[Timeframe, Level], setup: Count) -> Timeframe | Non
     )
 
 
-def risk_check(trade: TradePlan | None, rules: TradingRules) -> tuple[str, str]:
-    """Paso 5: el objetivo tiene que pagar el riesgo y la posición entrar en la palanca."""
+def risk_check(
+    trade: TradePlan | None,
+    rules: TradingRules,
+    limits: DayLimits | None = None,
+    symbol: str | None = None,
+) -> tuple[str, str]:
+    """Paso 5: el objetivo tiene que pagar el riesgo y la posición entrar en la palanca.
+
+    Con `limits` (del diario) también mira los límites del día y el riesgo abierto total.
+    """
     if trade is None:
         return "no", "El plan no tiene stop ni objetivo para este setup."
+    if limits:
+        if symbol in limits.open_symbols:
+            return "no", f"Ya tenés una posición abierta en {symbol}."
+        if limits.trades_today >= rules.max_trades_per_day:
+            return "no", f"Hoy ya hiciste {limits.trades_today} operaciones: el máximo del día."
+        if limits.losses_in_row >= rules.max_losses_in_row:
+            return "no", f"{limits.losses_in_row} pérdidas seguidas hoy: no se opera más."
     if trade.shares <= 0:
         return "no", f"El precio ya pasó el stop ({money(trade.stop)}): el setup se invalidó."
     if trade.reward_risk < rules.min_reward_risk:
@@ -114,6 +142,13 @@ def risk_check(trade: TradePlan | None, rules: TradingRules) -> tuple[str, str]:
             "no",
             f"Stop muy cerca: la posición daría {money(trade.notional)} USD, "
             f"más que {money(limit)} (x{rules.max_leverage:g}).",
+        )
+    max_open = rules.capital * rules.max_open_risk_pct
+    if limits and limits.open_risk_usd + trade.risk_usd > max_open:
+        return (
+            "no",
+            f"Con {money(limits.open_risk_usd)} USD ya en riesgo, esta pasaría el tope de "
+            f"{money(max_open)} USD abiertos.",
         )
     return (
         "ok",

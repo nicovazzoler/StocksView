@@ -32,7 +32,7 @@ const SCORE_HELP = 'Qué tan cerca caen sus proporciones de las guías de Elliot
 
 export const countTitle = (c) => `${NAMES[`${c.type}-${c.direction}`]} · ${WHERE[c.current]}`;
 
-export function createPanel(root, { onSelect }) {
+export function createPanel(root, { onSelect, onOpenPosition }) {
   let counts = [];
   let selected = null;
   let context = {};
@@ -41,6 +41,11 @@ export function createPanel(root, { onSelect }) {
   let manualId = null;
 
   root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="open-position"]')) {
+      e.stopPropagation(); // que el clic no cierre el diario que se abre
+      onOpenPosition?.(method.plan);
+      return;
+    }
     if (e.target.closest('.panel-head')) {
       root.parentElement.classList.toggle('collapsed');
       return;
@@ -94,7 +99,8 @@ export function createPanel(root, { onSelect }) {
       ['Tamaño', `${(p.shares < 1 ? qtySmall : qty).format(p.shares)} ${p.units} · ${usd.format(p.notional)} USD · arriesga ${usd.format(p.risk_usd)} USD`],
     ].filter(Boolean).map(([k, v]) => `<tr><td class="key">${k}</td><td>${v}</td></tr>`).join('');
     const title = ok ? `Oportunidad de ${p.side === 'long' ? 'compra' : 'venta'}` : 'Si se dan los pasos';
-    return `<div class="plan ${ok ? 'go' : ''}"><div class="plan-title">${title} <span class="setup">${SETUPS[p.kind]} (${p.setup_tf})</span></div><table>${rows}</table></div>`;
+    return `<div class="plan ${ok ? 'go' : ''}"><div class="plan-title">${title} <span class="setup">${SETUPS[p.kind]} (${p.setup_tf})</span></div><table>${rows}</table>
+      <button type="button" class="open-position" data-act="open-position">Abrí esta posición</button></div>`;
   }
 
   // Para 4h, 1h y 15m: en qué onda de la temporalidad de arriba se está contando.

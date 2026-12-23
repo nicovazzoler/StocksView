@@ -42,6 +42,11 @@ uv run scripts/probar_yahoo.py
 | `GET /api/search?q=bitcoin` | Busca en Yahoo: acciones, ETF, índices y cripto |
 | `GET /api/scan` | Lo último del escáner: en qué etapa está cada símbolo |
 | `POST /api/scan` | Adelanta la próxima vuelta del escáner |
+| `GET /api/scan/events` | Los cambios de etapa, del más nuevo al más viejo |
+| `GET /api/positions` | Diario: posiciones abiertas y cerradas, y los límites del día |
+| `POST /api/positions` | Abre una posición (una por símbolo) |
+| `PATCH /api/positions/{id}` | Mueve el stop (solo a favor), el objetivo o la nota |
+| `POST /api/positions/{id}/close` | Cierra con el precio de salida |
 | `GET /api/lists` | Las listas que se pueden armar y cuáles ya están |
 | `POST /api/lists/{id}` | Arma o vuelve a armar una lista con lo que dice Yahoo hoy (tarda unos segundos) |
 | `DELETE /api/lists/{id}` | Quita la lista |
@@ -196,6 +201,30 @@ compra o venta:
   posición pasa 21.000 USD.
 
 Usa el zigzag de 2×ATR y los conteos a mano guardados. Click en uno lo abre.
+
+La pestaña **Cambios** anota cada vez que un símbolo pasa de una etapa a otra (por ejemplo
+de esperando la zona a esperando el gatillo), con la hora y el precio. Se guarda en la base,
+así que sobrevive a los reinicios. Si se tilda, el navegador avisa con una notificación
+cuando aparece una oportunidad (con la pestaña del visor abierta).
+
+## Posiciones
+
+El plan del panel tiene **Abrí esta posición**: carga entrada, stop, objetivo y tamaño en el
+diario, y se pueden corregir con lo que de verdad se hizo (el tamaño se recalcula al 1%).
+En **Posiciones**:
+
+- Las abiertas, con el resultado ahora en R y en USD (con el último precio de 5m guardado).
+  Se dibujan en el gráfico como "Mi entrada", "Mi stop" y "Mi objetivo".
+- **Stop a la entrada**: se resalta cuando el precio pasó el final de la 1. El stop solo se
+  mueve a favor.
+- **Cerrar** con el precio de salida. El resultado en R se mide siempre con el stop de la
+  entrada.
+- Los límites del día del plan: operaciones de hoy (máx. 3), pérdidas seguidas (2 cortan el
+  día) y riesgo abierto entre todas (máx. 5% del capital). "Hoy" es en la hora de Buenos
+  Aires (`timezone` en `backend/app/config.py`).
+
+El paso 5 del método usa el diario: da "no" si ya hay una posición en ese símbolo, si se
+tocó un límite del día o si el riesgo abierto pasaría el tope.
 
 ## Resumen
 
