@@ -9,6 +9,7 @@ from dataclasses import dataclass
 
 from app.config import WaveGuides
 from app.engine.edits import apply_moves, guides_with, manual_points
+from app.engine.logscale import from_log, log_candles, log_pivots
 from app.engine.waves import WINDOW, Frame, find_counts, manual_count
 from app.engine.zigzag import zigzag
 from app.models import Candle, Count, Level, Override, Pivot, Timeframe, Trigger
@@ -39,6 +40,8 @@ DEGREE_STEPS = (1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0)
 # Sin grado mayor a la vista, sirve cualquier zigzag con hasta un 10% más de pivotes que
 # el más grueso.
 PLATEAU = 1.1
+# Se cuentan sobre ln(precio): las proporciones de Fibonacci van en porcentaje.
+LOG_TFS = frozenset({TF.W1})
 YEAR = 365 * 86_400
 
 WAVE_NAMES = {
@@ -129,13 +132,21 @@ def top_down(
         pivots, notes = apply_moves(candles, raw, override.moves)
         tf_guides = guides_with(guides, override.zones)
         parent_tf = PARENT.get(tf)
+        if tf in LOG_TFS:
+            counted, counted_pivots = log_candles(candles), log_pivots(pivots)
+        else:
+            counted, counted_pivots = candles, pivots
         if parent_tf is None:
             window = DEGREES[tf].window if tf in DEGREES else WINDOW
-            level = Level(tf=tf, counts=find_counts(candles, pivots, tf_guides, window=window))
+            level = Level(
+                tf=tf, counts=find_counts(counted, counted_pivots, tf_guides, window=window)
+            )
         else:
             parent_level = out[parent_tf][1] if parent_tf in out else None
-            level = _framed_level(tf, candles, pivots, parent_tf, parent_level, tf_guides)
-        level = _with_manual(level, pivots, override, tf_guides, notes)
+            level = _framed_level(tf, counted, counted_pivots, parent_tf, parent_level, tf_guides)
+        level = _with_manual(level, counted_pivots, override, tf_guides, notes)
+        if tf in LOG_TFS:
+            level = from_log(level)
         out[tf] = pivots, level.model_copy(update={"atr_mult": mult})
     return out
 

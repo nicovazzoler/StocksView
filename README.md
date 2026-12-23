@@ -61,6 +61,10 @@ historia en 20 pivotes; en 1D, el primario, un año y medio como mínimo en 12 p
 leyenda muestra el multiplicador usado. 1W se dibuja en escala logarítmica y, al abrir una
 temporalidad, la vista se abre hasta el inicio del conteo.
 
+1W además se cuenta en escala logarítmica (sobre ln(precio)): reglas, puntaje y zonas se
+miden en porcentaje. En ciclos de décadas, una 1 de 2 a 7 y una 5 de 14 a 361 no se pueden
+comparar en puntos; en porcentaje, sí. Las zonas de 1W dicen "(en escala log)".
+
 ## Conteos
 
 Sobre los últimos pivotes del zigzag (12; 20 en 1W), el motor prueba toda combinación (contigua o no)
