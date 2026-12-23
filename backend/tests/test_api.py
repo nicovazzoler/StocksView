@@ -265,3 +265,9 @@ def test_las_velas_no_esperan_a_yahoo_si_hay_guardadas(client, provider, clock, 
 
     assert body["source"] == "cache" and body["refreshing"]
     assert len(later.jobs) == 1
+
+
+def test_el_chequeo_de_salud_no_se_loguea(client, caplog):
+    with caplog.at_level("INFO", logger="stocksview.timing"):
+        client.get("/api/health")
+    assert not caplog.records
