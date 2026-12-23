@@ -182,13 +182,17 @@ async function loadMethod() {
   const id = ++methodId;
   const { symbol, atrMult } = state;
   // El semáforo de otra acción no sirve mientras llega el nuevo.
-  if (symbol !== methodSymbol) panel.setMethod(null);
+  if (symbol !== methodSymbol) {
+    panel.setMethod(null);
+    viewer.setPlan(null);
+  }
   methodSymbol = symbol;
   try {
     const params = new URLSearchParams({ symbol, atr_mult: atrMult });
     const data = await api(`/analysis/mtf?${params}`, { signal: fresh('mtf') });
     if (id !== methodId || symbol !== state.symbol) return;
     panel.setMethod(data.method, data.summary);
+    viewer.setPlan(data.method.plan);
   } catch (err) {
     if (id === methodId) setStatus(`<span class="warning">Método: ${err.message}</span>`);
   }
@@ -240,6 +244,7 @@ $('counts-on').addEventListener('change', (e) => {
   localStorage.setItem('counts', state.counts ? 'on' : 'off');
   viewer.setCountVisible(state.counts);
   panel.setVisible(state.counts);
+  if (!state.counts) viewer.setPlan(null);
   loadAnalysis();
   loadMethod();
 });

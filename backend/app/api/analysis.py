@@ -153,7 +153,9 @@ def get_mtf(
     levels = {tf: level for tf, (_, level) in chain.items()}
     trigger = minor_levels(series[TF.M5], atr_len, atr_mult) if TF.M5 in series else None
     price = trigger.close if trigger else (series[TF.M15][-1].close if series.get(TF.M15) else None)
-    result = method.evaluate(levels, trigger, price, settings.wave_guides)
+    result = method.evaluate(
+        levels, trigger, price, settings.wave_guides, series=series, rules=settings.trading
+    )
     return MtfResponse(
         symbol=symbol,
         atr_len=atr_len,

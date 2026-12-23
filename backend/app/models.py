@@ -168,11 +168,36 @@ class Step(BaseModel):
     detail: str
 
 
+class TradePlan(BaseModel):
+    """Paso 5: entrada, stop, objetivo y tamaño de la posición, según el plan de trading."""
+
+    side: Literal["long", "short"]
+    # wave_3: final de la 2. wave_5: final de la 4. abc_end: final de una corrección.
+    kind: Literal["wave_3", "wave_5", "abc_end"]
+    setup_tf: Timeframe
+    entry: float
+    # Ya rompió el gatillo de 5m: la entrada es el precio. Si no, es el nivel a romper.
+    triggered: bool
+    stop: float
+    stop_rule: str
+    target: float
+    target_rule: str
+    # Salida parcial (mitad de la posición), solo en el setup de onda 3.
+    partial: float | None = None
+    # Al pasar este precio, el stop va a la entrada.
+    breakeven: float | None = None
+    reward_risk: float
+    risk_usd: float
+    shares: float
+    notional: float
+
+
 class Method(BaseModel):
     side: Literal["long", "short"] | None
     steps: list[Step]
     # La corrección de mayor grado que encontró el paso 2: la que mide el paso 3.
     setup: Count | None = None
+    plan: TradePlan | None = None
 
 
 class Summary(BaseModel):

@@ -24,6 +24,9 @@ const SIDES = { long: 'largos', short: 'cortos' };
 const STATUS_HELP = {
   ok: 'Sí', wait: 'Todavía no', no: 'No', skipped: 'No se mira: cortó antes', pending: 'Pendiente',
 };
+const usd = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
+const qty = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+const SETUPS = { wave_3: 'Setup de onda 3', wave_5: 'Setup de onda 5', abc_end: 'Fin de la corrección' };
 const SCORE_HELP = 'Qué tan cerca caen sus proporciones de las guías de Elliott, de 0 a 1. No es una probabilidad.';
 
 export const countTitle = (c) => `${NAMES[`${c.type}-${c.direction}`]} · ${WHERE[c.current]}`;
@@ -72,7 +75,25 @@ export function createPanel(root, { onSelect }) {
     const steps = method.steps.map((s) => `<li class="step ${s.status}" title="${STATUS_HELP[s.status]}">
       <span class="dot"></span><span class="name">${s.number}. ${s.name}</span>
       <div class="detail">${s.detail}</div></li>`).join('');
-    return `<section class="method"><h3>Método <span class="side">${side}</span></h3><ol class="steps">${steps}</ol></section>`;
+    return `<section class="method"><h3>Método <span class="side">${side}</span></h3><ol class="steps">${steps}</ol>${renderPlan()}</section>`;
+  }
+
+  // Paso 5: entrada, stop, objetivo y tamaño. Aparece desde que el precio está en la zona.
+  function renderPlan() {
+    const p = method.plan;
+    if (!p) return '';
+    const ok = method.steps.every((s) => s.status === 'ok');
+    const rows = [
+      [p.triggered ? 'Entrada' : 'Entrada si rompe', price.format(p.entry)],
+      ['Stop', `<span class="invalid">${price.format(p.stop)}</span> · ${p.stop_rule}`],
+      ['Objetivo', `${price.format(p.target)} · ${p.target_rule}`],
+      p.partial != null ? ['Parcial', `${price.format(p.partial)} · la mitad, en 100% de la 1`] : null,
+      p.breakeven != null ? ['Mover stop', `a la entrada al pasar ${price.format(p.breakeven)}`] : null,
+      ['Paga', `${score.format(p.reward_risk)} veces el riesgo`],
+      ['Tamaño', `${qty.format(p.shares)} acciones · ${usd.format(p.notional)} USD · arriesga ${usd.format(p.risk_usd)} USD`],
+    ].filter(Boolean).map(([k, v]) => `<tr><td class="key">${k}</td><td>${v}</td></tr>`).join('');
+    const title = ok ? `Oportunidad de ${p.side === 'long' ? 'compra' : 'venta'}` : 'Si se dan los pasos';
+    return `<div class="plan ${ok ? 'go' : ''}"><div class="plan-title">${title} <span class="setup">${SETUPS[p.kind]} (${p.setup_tf})</span></div><table>${rows}</table></div>`;
   }
 
   // Para 4h, 1h y 15m: en qué onda de la temporalidad de arriba se está contando.
@@ -84,7 +105,10 @@ export function createPanel(root, { onSelect }) {
   function render() {
     const current = counts.find((c) => c.id === selected);
     const failed = method?.steps.find((s) => s.status !== 'ok');
-    const summary = failed ? `${failed.number}. ${failed.name}: ${STATUS_HELP[failed.status].toLowerCase()}` : (current ? countTitle(current) : '');
+    const go = method && !failed && method.plan;
+    const summary = failed
+      ? `${failed.number}. ${failed.name}: ${STATUS_HELP[failed.status].toLowerCase()}`
+      : go ? `Oportunidad de ${method.plan.side === 'long' ? 'compra' : 'venta'}` : (current ? countTitle(current) : '');
     const head = `<button class="panel-head" type="button">Análisis<span class="summary">${summary}</span><span class="chevron">▾</span></button>`;
     const top = `${head}<div class="panel-body">${renderSummary()}${renderMethod()}<h3>Conteos</h3>${renderContext()}`;
     if (!counts.length) {

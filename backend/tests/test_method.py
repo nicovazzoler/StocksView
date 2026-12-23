@@ -77,11 +77,20 @@ def test_la_b_de_1h_espera_la_c_aunque_15m_suba():
     assert step.status == "wait" and "1h en la B" in step.detail
 
 
-def test_los_cuatro_pasos_en_verde_y_el_riesgo_pendiente():
+def test_los_cuatro_pasos_en_verde_y_el_riesgo_decide():
     zone = Zone(low=114.5, high=116.9, label="Fin de la 4", start=0)
+    setup = fake("impulse", "up", "wave_4", zone=zone).model_copy(
+        update={
+            "waves": [
+                Wave(label="1", start=0, end=1, from_=100, to=110),
+                Wave(label="2", start=1, end=2, from_=110, to=104),
+                Wave(label="3", start=2, end=3, from_=104, to=120),
+            ]
+        }
+    )
     chain = levels(
         fake("impulse", "up", "wave_3"),
-        fake("impulse", "up", "wave_4", zone=zone),  # la corrección que mide el paso 3
+        setup,  # la corrección que mide el paso 3
         fake("abc", "down", "wave_C"),
         fake("impulse", "down", "wave_5"),
     )
@@ -90,7 +99,10 @@ def test_los_cuatro_pasos_en_verde_y_el_riesgo_pendiente():
     result = method.evaluate(chain, trigger, 116.0)
 
     assert result.side == "long"
-    assert [s.status for s in result.steps] == ["ok", "ok", "ok", "ok", "pending"]
+    assert [s.status for s in result.steps] == ["ok", "ok", "ok", "ok", "no"]
+    # Setup de onda 5: stop en el final de la 2 y la 5 igual a la 1 desde el final de la 4.
+    assert (result.plan.kind, result.plan.stop, result.plan.target) == ("wave_5", 104, 126)
+    assert "paga 0,8 veces el riesgo" in result.steps[4].detail
 
 
 def test_fuera_de_la_zona_espera_y_sin_ruptura_no_hay_gatillo():

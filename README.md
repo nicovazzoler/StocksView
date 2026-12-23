@@ -108,7 +108,21 @@ da verde corta (rojo = no, amarillo = todavía no).
 3. **Zona de Fibonacci:** el precio tiene que estar en la zona de la corrección de mayor grado
    que encontró el paso 2 (o, si la C ya terminó, la C tiene que medir 100–161,8% de la A).
 4. **Gatillo (5m):** romper el último máximo menor (largos) o mínimo menor (cortos).
-5. **Riesgo:** pendiente. El stop, el objetivo y el tamaño se definen con el plan de trading.
+5. **Riesgo:** el objetivo tiene que pagar al menos 2 veces el riesgo y la posición no puede
+   pasar capital × palanca (7.000 × 3 = 21.000 USD). El tamaño sale de arriesgar el 1% del
+   capital (70 USD): acciones = 70 ÷ distancia de la entrada al stop.
+
+Con los 5 en verde, el resumen dice **Oportunidad de compra** (o de venta) y el gráfico marca
+entrada, stop y objetivo. El plan aparece desde el paso 3, con "entrada si rompe" el gatillo.
+
+| Setup (según la corrección del paso 2) | Stop | Objetivo |
+|---|---|---|
+| Final de la 2 (onda 3) | inicio de la 1 | 161,8% de la 1 desde el final de la 2; la mitad sale en 100%. Al pasar el final de la 1, stop a la entrada |
+| Final de la 4 (onda 5) | final de la 2 | la 5 igual a la 1 desde el final de la 4 (el plan no fija este objetivo) |
+| Final de una corrección (C o tramo en contra) | extremo de la corrección | volver al extremo anterior de la tendencia |
+
+En cortos, todo espejado. Capital, riesgo, palanca y relación mínima están en
+`TradingRules` (`backend/app/config.py`).
 
 Todavía no reconoce la ruptura de un triángulo (llega con los patrones extra de la fase 7).
 
