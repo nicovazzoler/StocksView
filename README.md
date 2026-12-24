@@ -226,6 +226,34 @@ En **Posiciones**:
 El paso 5 del método usa el diario: da "no" si ya hay una posición en ese símbolo, si se
 tocó un límite del día o si el riesgo abierto pasaría el tope.
 
+## MCP (para usar desde Claude)
+
+El servidor también es un servidor MCP en `/mcp` (Streamable HTTP). Claude Code, Claude
+Desktop u otro cliente MCP pueden usar el escáner, el método y el diario con los mismos datos
+que la página.
+
+| Herramienta | Qué hace |
+|---|---|
+| `oportunidades` | Lo último del escáner, con filtro de compra o venta |
+| `cambios` | Los cambios de etapa, de todos o de un símbolo |
+| `analizar` | El método de 5 pasos y el plan de un símbolo |
+| `posiciones` | El diario y los límites del día |
+| `abrir_posicion` | Anota una posición; lo que no se pasa sale del plan actual |
+| `mover_stop` | Mueve el stop (solo a favor) o lo lleva a la entrada |
+| `cerrar_posicion` | Cierra con el precio de salida |
+
+Las que escriben solo anotan en el diario: no operan en ningún broker.
+
+Para sumarlo a Claude Code (con usuario y contraseña configurados, va en el header):
+
+```bash
+claude mcp add --transport http stocksview https://tu-dominio/mcp \
+  --header "Authorization: Basic $(printf 'usuario:contraseña' | base64)"
+```
+
+Pide el mismo usuario y contraseña que la página. Un pedido que llega desde una página web
+(con `Origin`) se rechaza: los clientes MCP no mandan ese header.
+
 ## Resumen
 
 Arriba del semáforo, un recuadro junta todo en castellano (armado con reglas, sin IA):
