@@ -98,10 +98,11 @@ def _found(row: PositionRow | None) -> PositionRow:
     return row
 
 
-@router.get("/positions")
-def list_positions(request: Request) -> PositionsResponse:
-    cache = get_service(request).cache
-    positions = [enrich(r, cache) for r in get_journal(request).positions()]
+# Las reglas del diario, compartidas por la API y el servidor MCP. Fallan con HTTPException.
+
+
+def all_positions(journal: Journal, cache: CandleCache) -> PositionsResponse:
+    positions = [enrich(r, cache) for r in journal.positions()]
     return PositionsResponse(
         positions=positions,
         limits=day_limits(positions, settings.trading, time.time()),
@@ -109,39 +110,52 @@ def list_positions(request: Request) -> PositionsResponse:
     )
 
 
-@router.post("/positions", status_code=201)
-def open_position(request: Request, body: PositionIn) -> Position:
+def open_in(journal: Journal, cache: CandleCache, body: PositionIn) -> Position:
     body = body.model_copy(update={"symbol": clean_symbol(body.symbol)})
     sign = 1 if body.side == "long" else -1
     if sign * (body.entry - body.stop) <= 0:
         where = "debajo" if body.side == "long" else "arriba"
         raise HTTPException(422, f"El stop va {where} de la entrada")
-    journal = get_journal(request)
     if any(p.symbol == body.symbol and p.closed_at is None for p in journal.positions()):
         raise HTTPException(409, f"Ya hay una posición abierta en {body.symbol}")
-    row = journal.open_position(body, int(time.time()))
-    return enrich(row, get_service(request).cache)
+    return enrich(journal.open_position(body, int(time.time())), cache)
 
 
-@router.patch("/positions/{position_id}")
-def update_position(request: Request, position_id: int, body: PositionPatch) -> Position:
-    journal = get_journal(request)
+def update_in(
+    journal: Journal, cache: CandleCache, position_id: int, body: PositionPatch
+) -> Position:
     row = _found(journal.position(position_id))
     if body.stop is not None:
         sign = 1 if row.side == "long" else -1
         if sign * (body.stop - row.stop) < 0:
             raise HTTPException(422, "El stop no se aleja nunca: solo se acerca o va a la entrada")
-    row = journal.update_position(position_id, **body.model_dump(exclude_none=True))
-    return enrich(row, get_service(request).cache)
+    return enrich(journal.update_position(position_id, **body.model_dump(exclude_none=True)), cache)
+
+
+def close_in(journal: Journal, cache: CandleCache, position_id: int, exit_price: float) -> Position:
+    if _found(journal.position(position_id)).closed_at is not None:
+        raise HTTPException(409, "La posición ya está cerrada")
+    return enrich(journal.close_position(position_id, exit_price, int(time.time())), cache)
+
+
+@router.get("/positions")
+def list_positions(request: Request) -> PositionsResponse:
+    return all_positions(get_journal(request), get_service(request).cache)
+
+
+@router.post("/positions", status_code=201)
+def open_position(request: Request, body: PositionIn) -> Position:
+    return open_in(get_journal(request), get_service(request).cache, body)
+
+
+@router.patch("/positions/{position_id}")
+def update_position(request: Request, position_id: int, body: PositionPatch) -> Position:
+    return update_in(get_journal(request), get_service(request).cache, position_id, body)
 
 
 @router.post("/positions/{position_id}/close")
 def close_position(request: Request, position_id: int, body: CloseIn) -> Position:
-    journal = get_journal(request)
-    if _found(journal.position(position_id)).closed_at is not None:
-        raise HTTPException(409, "La posición ya está cerrada")
-    row = journal.close_position(position_id, body.exit_price, int(time.time()))
-    return enrich(row, get_service(request).cache)
+    return close_in(get_journal(request), get_service(request).cache, position_id, body.exit_price)
 
 
 @router.delete("/positions/{position_id}", status_code=204)

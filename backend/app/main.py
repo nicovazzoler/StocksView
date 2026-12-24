@@ -17,6 +17,7 @@ from app.data.journal import Journal
 from app.data.lists import ListSource
 from app.data.service import CandleService
 from app.data.yahoo import YahooLists, YahooProvider
+from app.mcp_server import build_mcp, mount
 from app.timing import timing_middleware
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -56,7 +57,8 @@ def create_app(
                 daemon=True,
             ).start()
             app.state.scanner.start()
-        yield
+        async with mcp.session_manager.run():
+            yield
 
     app = FastAPI(title="StocksView", lifespan=lifespan)
     app.middleware("http")(timing_middleware)
@@ -80,6 +82,8 @@ def create_app(
     app.include_router(lists.router, prefix="/api")
     app.include_router(scan.router, prefix="/api")
     app.include_router(journal.router, prefix="/api")
+    mcp = app.state.mcp = build_mcp(app)
+    mount(app, mcp)
     # Va último: StaticFiles en "/" atrapa todo lo que no matcheó antes.
     app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
     return app

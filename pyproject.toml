@@ -5,6 +5,7 @@ description = "Visor de velas que cuenta ondas de Elliott para el plan de tradin
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.168",
+    "mcp>=2.4.1",
     "pydantic-settings>=2.16",
     "uvicorn[standard]>=0.57",
     "yfinance>=1.8",
